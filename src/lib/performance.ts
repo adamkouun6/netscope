@@ -11,7 +11,7 @@ export const modes={
   gigabit:{seconds:10,probes:15,cap:2560}
 } satisfies Record<SpeedMode,{seconds:number;probes:number;cap:number}>;
 
-export const initialBudget=(mode:SpeedMode)=>mode==='adaptive'?256:modes[mode].cap;
+export const initialBudget=(mode:SpeedMode)=>mode==='adaptive'?512:modes[mode].cap;
 export const modeNames={adaptive:'Адаптивний',auto:'Автоматичний',eco:'Економний',quick:'Швидкий',accurate:'Точний',pro:'Професійний',gigabit:'Gigabit Pro'};
 export function distribution(samples:number[]){
  if(samples.length<8)return;

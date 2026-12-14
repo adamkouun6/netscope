@@ -4,15 +4,26 @@ import {MiB} from './performance';
 
 export const candidates=ids.filter(id=>id!=='local');
 export const probeMiB=4;
-export type Candidate={id:NodeId;ms:number|null;mbps:number|null};
+export const uploadProbeMiB=2;
+export type Candidate={id:NodeId;ms:number|null;mbps:number|null;upMbps?:number|null};
 
 export function rankNodes(rows:Candidate[]){
   const best=Math.max(0,...rows.map(r=>r.ms===null?0:r.mbps??0));
+  const bestUp=Math.max(0,...rows.map(r=>r.ms===null?0:r.upMbps??0));
+  const hasUpload=bestUp>0&&rows.some(r=>r.upMbps!==undefined);
   const score=(r:Candidate)=>{
     if(r.ms===null)return -2;
     if(!best||!r.mbps)return -1;
+    const lat=.2*40/(40+r.ms);
+    if(hasUpload){
+      const downPart=r.mbps/best;
+      const upPart=r.upMbps?r.upMbps/bestUp:0;
+      // Balanced bidirectional score: penalize nodes heavily throttled in either direction.
+      const balance=Math.min(downPart,upPart)<.25?.75:1;
+      return (.52*downPart+.28*upPart)*balance+lat;
+    }
     // Relative throughput carries 80%. Latency credit halves at 40 ms.
-    return .8*r.mbps/best+.2*40/(40+r.ms);
+    return .8*r.mbps/best+lat;
   };
   return [...rows].sort((a,b)=>score(b)-score(a)||(a.ms??Infinity)-(b.ms??Infinity));
 }
@@ -49,6 +60,30 @@ export async function probeDownload(id:NodeId,signal:AbortSignal){
   return bytes*.008/Math.max(1,performance.now()-start);
 }
 
+export async function probeUpload(id:NodeId,signal:AbortSignal){
+  signal.throwIfAborted();
+  const server=endpoints(id);
+  if(!server)return null;
+  const limit=uploadProbeMiB*MiB;
+  const seed=crypto.getRandomValues(new Uint8Array(65536));
+  const body=new Blob(Array(Math.ceil(limit/65536)).fill(seed)).slice(0,limit);
+  const timeout=AbortSignal.timeout(2200);
+  const combined=AbortSignal.any([signal,timeout]);
+  const start=performance.now();
+  try{
+    const res=await fetch(server.up,{method:'POST',body,credentials:'omit',cache:'no-store',redirect:'error',
+      referrerPolicy:'no-referrer',signal:combined});
+    if(!res.ok)return null;
+    if(id==='cloud'&&Number(res.headers.get('cf-meta-upload-bytes'))!==limit)return null;
+    if(nodeCity(id)&&res.headers.get('x-netscope-city')!==nodeCity(id))return null;
+    await res.body?.cancel().catch(()=>{});
+    return limit*.008/Math.max(1,performance.now()-start);
+  }catch{
+    signal.throwIfAborted();
+    return null;
+  }
+}
+
 type Probe=(id:NodeId,signal:AbortSignal)=>Promise<number|null>;
 type Location={lat:number|null;lon:number|null};
 const cities:Partial<Record<NodeId,[number,number]>>={
@@ -65,7 +100,7 @@ export function shortlist(rows:Candidate[],location?:Location|null){
  }
  return rows.filter(r=>r.ms!==null).sort((a,b)=>cost(a)-cost(b)).slice(0,3);
 }
-export async function selectNode(signal:AbortSignal,ping:Probe,download:Probe=probeDownload,options?:{location?:Location|null;eco?:boolean}){
+export async function selectNode(signal:AbortSignal,ping:Probe,download:Probe=probeDownload,options?:{location?:Location|null;eco?:boolean;upload?:Probe}){
   const rows=await Promise.all(candidates.map(async(id):Promise<Candidate>=>{
     const samples:number[]=[];
     for(let i=0;i<4;i++){
@@ -76,10 +111,16 @@ export async function selectNode(signal:AbortSignal,ping:Probe,download:Probe=pr
     }
     return {id,ms:samples.length>=2?median(samples):null,mbps:null};
   }));
-  // Concurrent downloads would compete for the same connection.
+  // Concurrent transfers would compete for the same connection.
   for(const row of options?.eco?[]:options?shortlist(rows,options.location):rows){
     signal.throwIfAborted();
-    if(row.ms!==null)row.mbps=await download(row.id,signal);
+    if(row.ms!==null){
+      row.mbps=await download(row.id,signal);
+      if(options?.upload&&row.mbps!==null){
+        signal.throwIfAborted();
+        row.upMbps=await options.upload(row.id,signal);
+      }
+    }
   }
   signal.throwIfAborted();
   return rankNodes(rows);

@@ -200,11 +200,11 @@ export default function SpeedPanel({ launch=false,lab,admin,profile,result, onRe
       <div role="status">
         {picking&&<Busy label={tr('Порівнюємо…')}/>}
         {times.length>0&&<p className="muted"><strong>{tr('Обрано автоматично')} · {tr(nodes[times[0].id])}</strong><br/>
-          {tr(mode==='eco'&&v3?'Вибрано найменший пінг.':times[0].mbps===null?'Швидкість не вдалося виміряти. Вибрано найменший пінг.':'Оцінка враховує швидкість завантаження (80%) і пінг (20%). Коротка проба дає приблизний результат.')}</p>}
+          {tr(mode==='eco'&&v3?'Вибрано найменший пінг.':times[0].mbps===null?'Швидкість не вдалося виміряти. Вибрано найменший пінг.':'Оцінка враховує швидкість в обидва боки (80%) і пінг (20%). Коротка проба дає приблизний результат.')}</p>}
       </div>
       {times.length>0&&<details style={{marginBottom:16}}>
         <summary>{tr('Порівняння вузлів')}</summary>
-        <ol>{times.map(v=><li key={v.id}>{tr(nodes[v.id])} · {number(v.ms,1)} {tr('мс')} · {number(v.mbps,1)} {tr('Мбіт/с')}</li>)}</ol>
+        <ol>{times.map(v=><li key={v.id}>{tr(nodes[v.id])} · {number(v.ms,1)} {tr('мс')} · ↓ {number(v.mbps,1)}{v.upMbps!=null?' / ↑ '+number(v.upMbps,1):''} {tr('Мбіт/с')}</li>)}</ol>
       </details>}
       {automatic&&<p className="muted">{tr('Автовибір активний. Натисніть назву вузла для ручного вибору.')}</p>}
       {budget>512&&server!=='local'&&<Notice>{tr('Для мобільного інтернету виберіть «Економний».')}</Notice>}

@@ -8,6 +8,10 @@ test('speed can outweigh latency, but ping breaks close races',()=>{
   assert.equal(rankNodes([kyiv,cloud])[0].id,'cloud');
   assert.equal(rankNodes([cloud,{...kyiv,mbps:310}])[0].id,'kyiv');
   assert.equal(rankNodes([cloud,{...kyiv,mbps:null}])[0].id,'cloud');
+  const throttledUp={id:'fra',ms:30,mbps:280,upMbps:17} as const;
+  const throttledDown={id:'kyiv',ms:14,mbps:110,upMbps:320} as const;
+  const balanced={id:'cloud',ms:22,mbps:260,upMbps:250} as const;
+  assert.equal(rankNodes([throttledUp,throttledDown,balanced])[0].id,'cloud');
 });
 
 test('skips local and unreachable nodes, discards warmup and probes sequentially',async()=>{

@@ -67,14 +67,14 @@ export async function quickLatency(signal?:AbortSignal, short=false) {
 
 import {adaptiveBytes,distribution,steady,chunkSize,idleStats,loadedGrade,score,modes,MiB} from './performance';
 import type {Direction,SpeedMode} from './contracts';
-import {selectNode} from './node-selection';
+import {selectNode,probeUpload} from './node-selection';
 import {latencyV3,runPool,ramp,phaseBudget,estimate,type Point,type Grow} from './speed-v3';
 import {downloadShared} from './shared-download';
 
 export const speedStages = ['Початкова затримка', 'Завантаження', 'Віддача'] as const;
 export type SpeedProgress={ping?:number;download?:number;stage:number;currentMbps:number;failedAt?:number[];samples:number[];latency?:(number|null)[]};
 export async function compareNodes(signal:AbortSignal,options?:Parameters<typeof selectNode>[3]){
- return selectNode(signal,(id,stop)=>latencySample(stop,id),undefined,options);
+ return selectNode(signal,(id,stop)=>latencySample(stop,id),undefined,{...options,upload:options?.eco?undefined:probeUpload});
 }
 
 function sendUpload(url:string,body:Blob,signal:AbortSignal,token:string,id:NodeId,progress:(bytes:number)=>void){
@@ -161,9 +161,10 @@ export async function runSpeed(onProgress:(progress:SpeedProgress)=>void,signal:
      if(ms<=points.at(-1)!.ms)return;
      points.push({ms,bytes});
      if(stop.aborted||start+ms>=deadline)return;
-     if(mode==='adaptive'&&ms>=850&&bytes>0){
+     if(mode==='adaptive'&&ms>=1500&&bytes>0){
        const forecast=phaseBudget(bytes,ms,plan.seconds,hardLimit);
-       budget=Math.max(reserved,bytes,calibrated?budget:0,forecast);
+       const floor=Math.min(hardLimit,64*MiB);
+       budget=Math.max(reserved,bytes,calibrated?budget:floor,forecast);
        calibrated=true;
      }
      if(dynamic&&bytes<budget&&(down&&id==='kyiv'||reserved<budget))
@@ -189,7 +190,7 @@ export async function runSpeed(onProgress:(progress:SpeedProgress)=>void,signal:
      const libre=down&&server&&!nodeCity(id)&&id!=='cloud'&&id!=='kyiv';
      const unit=libre?MiB:65536;
      const share=Math.floor(budget/streams/unit)*unit;
-     let size=down&&id==='kyiv'?share:server?unit* (libre?1:v2?4:2):4*MiB;
+     let size=down&&id==='kyiv'?share:!down&&server&&v2?MiB:server?unit* (libre?1:v2?4:2):4*MiB;
      while(!stop.aborted&&performance.now()<deadline){
        if(adaptive&&!calibrated&&performance.now()-start>=850&&bytes>0){
            calibrated=true;

@@ -36,7 +36,7 @@ test('partial DNSBL coverage and budget defaults',()=>{
   const data={checked:10,items:Array(14),unavailable:4,listedCount:0,ip:'',observedAt:''};
   assert.match(dnsblSummary(data),/10\/14.*4/);
   assert.match(dnsblSummary(data,true),/Checked 10\/14.*Unavailable · 4/);
-  assert.equal(initialBudget('adaptive'),256);
+  assert.equal(initialBudget('adaptive'),512);
   assert.equal(initialBudget('gigabit'),2560);
   assert.equal(initialBudget('eco'),16);
 });
