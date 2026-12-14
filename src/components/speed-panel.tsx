@@ -29,7 +29,7 @@ export default function SpeedPanel({ launch=false,lab,admin,profile,result, onRe
   const [error, setError] = useState('');
   const [history, setHistory] = useState<SpeedResult[]>([]);
   const [v3,setV3]=useState(!result||result.version===3);
-  const [automatic,setAutomatic]=useState(!result);
+  const [automatic,setAutomatic]=useState(!result&&ids.some(id=>id.startsWith('ua_')));
   const [mode,setMode]=useState<SpeedMode>(result?.mode??'adaptive');
   const [streams,selectStreams]=useState(result?.dynamic?0:result?.streams??0);
   const [budget,setBudget]=useState<number>(initialBudget(mode));
