@@ -152,7 +152,15 @@ export default function SpeedPanel({ launch=false,lab,admin,profile,result, onRe
             {[finished.download,finished.upload].map((v,i)=><div key={i}><span>{i?'↑ ':'↓ '}{tr(i?'Віддача':'Завантаження')}</span><b>{number(v,1)}</b><small>{tr('Мбіт/с')}</small></div>)}
           </div>
           <div className="meter-lat"><span>{tr('Пінг')} <b>{number(finished.minimum??finished.idle,1)} {tr('мс')}</b></span><span>{tr('Джитер')} <b>{number(finished.jitter,1)} {tr('мс')}</b></span></div>
-          <p className={quality&&!quality.issue?'good':'muted'}>{tr(!quality?'Бракує вимірів. Повторіть повний тест.':quality.issue?'Для окремих задач можливі затримки':quality.grades.every(([,ok])=>ok)?'✓ Підходить для ігор, 4K і відеодзвінків':'Часткова оцінка')}</p>
+          <p className={(quality&&!quality.issue)||(!quality&&finished.external&&!finished.interrupted&&finished.download>=25&&finished.upload>=5&&(finished.idle??999)<100)?'good':'muted'}>
+            {quality
+              ? tr(quality.issue?'Для окремих задач можливі затримки':quality.grades.every(([,ok])=>ok)?'✓ Підходить для ігор, 4K і відеодзвінків':'Часткова оцінка')
+              : finished.external&&!finished.interrupted&&finished.download>0
+                ? tr(finished.download>=25&&finished.upload>=5&&(finished.idle??999)<100
+                    ? '✓ Експрес-оцінка (4 с): вистачить для 4K, відеодзвінків і роботи'
+                    : 'Експрес-оцінка (4 с). Для точної оцінки під навантаженням запустіть «Звичайний» тест.')
+                : tr('Бракує вимірів. Повторіть повний тест.')}
+          </p>
         </div>}
       </div>
       <div className="meter-actions">

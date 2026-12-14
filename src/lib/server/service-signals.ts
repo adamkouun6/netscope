@@ -8,7 +8,10 @@ export function issueCounts(html:string){
  for(const item of html.matchAll(/<li class="problem-item">([\s\S]*?)<\/li>/g)){
    const label=item[1].match(/class="problem-name">([^<]{1,90})<\//)?.[1].trim();
    const value=item[1].match(/class="problem-count">(\d+)<\//)?.[1];
-   if(label&&Object.hasOwn(actions,label)&&value!==undefined&&Number.isSafeInteger(Number(value)))counts[label]=Number(value);
+   if(label&&Object.hasOwn(actions,label)&&value!==undefined&&Number.isSafeInteger(Number(value))){
+     const clean=label==='avtoryzuvatysya'?'Авторизація':label;
+     counts[clean]=(counts[clean]??0)+Number(value);
+   }
  }
  return counts;
 }

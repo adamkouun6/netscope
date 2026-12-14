@@ -108,7 +108,7 @@ export default function CalcPanel({ initialIp,section }: { section?:CalculatorId
               <div><dt>{tr("Клас / Тип діапазону")}</dt><dd>{tr("Клас")} {tr(subnet.ipClass)} · {tr(subnet.scope)}</dd></div>
               <div><dt>{tr("Десятковий формат (INT)")}</dt><dd><code>{tr(subnet.decimal)}</code></dd></div>
               <div><dt>{tr("Шістнадцятковий (HEX)")}</dt><dd><code>{tr(subnet.hex)}</code></dd></div>
-              <div><dt>{tr("Двійковий (BIN)")}</dt><dd><code className="small-code">{tr(subnet.binary)}</code></dd></div>
+              <div><dt>{tr("Двійковий (BIN)")}</dt><dd><code className="small-code" style={{ whiteSpace: 'nowrap', display: 'inline-block' }}>{tr(subnet.binary)}</code></dd></div>
               <div><dt>IPv4-mapped IPv6</dt><dd><code>{tr(subnet.ipv6Mapped)}</code></dd></div>
             </dl>
           </div>

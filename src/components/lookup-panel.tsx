@@ -30,9 +30,8 @@ export default function LookupPanel({ diagnostics, initialQuery = '' }: { diagno
   const [dnsblLoading, setDnsblLoading] = useState(false);
   const [dnsblError, setDnsblError] = useState('');
 
-  async function runLookup(event: React.FormEvent) {
-    event.preventDefault();
-    const target = query.trim();
+  async function executeLookup(rawTarget: string) {
+    const target = rawTarget.trim();
     if (!target) return;
     setLoading(true);
     setError('');
@@ -70,6 +69,11 @@ export default function LookupPanel({ diagnostics, initialQuery = '' }: { diagno
     } finally {
       setLoading(false);
     }
+  }
+
+  async function runLookup(event: React.FormEvent) {
+    event.preventDefault();
+    await executeLookup(query);
   }
 
   const profile = summary?.profile;
@@ -118,7 +122,7 @@ export default function LookupPanel({ diagnostics, initialQuery = '' }: { diagno
       </form>
       <div className="chip-row">
         {['1.1.1.1', '8.8.8.8', 'cloudflare.com', 'github.com', 'ukr.net'].map((sample) => (
-          <button key={sample} type="button" className="chip-button" onClick={() => setQuery(sample)}>{tr(sample)}</button>
+          <button key={sample} type="button" className="chip-button" disabled={loading} onClick={() => { setQuery(sample); void executeLookup(sample); }}>{tr(sample)}</button>
         ))}
       </div>
       {loading && <Busy label={tr("Збираємо повну статистику (GeoIP, WHOIS, SSL, DNSBL, пошта)…")} />}
@@ -127,6 +131,19 @@ export default function LookupPanel({ diagnostics, initialQuery = '' }: { diagno
 
     {summary && profile && (
       <div className="stack-grid">
+        <Card className="detail-card lookup-summary">
+          <div className="tele-row">
+            <h2>{tr("Короткий підсумок")} · {summary.resolved.host}</h2>
+            <span className="badge badge-ok">{tr(summary.resolved.isDomain ? 'Сайт доступний у DNS' : 'IP визначено')}</span>
+          </div>
+          <div className="badge-row" style={{ marginTop: 10 }}>
+            <span className="badge badge-info">{locLabel || tr('Локація невідома')} · {profile.isp || profile.organization || '—'}</span>
+            {summary.resolved.isDomain && (email
+              ? <span className={`badge ${email.spf.present && email.dmarc.present ? 'badge-ok' : 'badge-warn'}`}>{tr('Поштовий захист')}: {email.spf.present && email.dmarc.present ? 'SPF + DMARC ✓' : email.spf.present || email.dmarc.present ? 'Частковий' : 'Відсутній'}</span>
+              : loading && <span className="badge skeleton-pill">{tr('Поштовий захист')}: …</span>)}
+            {dnsbl && <span className={`badge ${dnsbl.listedCount > 0 ? 'badge-danger' : 'badge-ok'}`}>{tr('Репутація IP')}: {dnsblSummary(dnsbl, tr === translate)}</span>}
+          </div>
+        </Card>
         <div className="segment" aria-label={tr("Додаткові перевірки")}>
           {diagnostics&&summary.resolved.isDomain && <button type="button" disabled={loading || siteLoading} onClick={() => void inspect()}>{tr(siteLoading ? 'Перевіряємо сайт…' : 'Перевірити HTTP і TLS')}</button>}
           {summary.resolved.family === 4 && <button type="button" disabled={loading || dnsblLoading} onClick={() => void reputation()}>{tr(dnsblLoading ? 'Опитуємо бази…' : 'Перевірити DNSBL')}</button>}

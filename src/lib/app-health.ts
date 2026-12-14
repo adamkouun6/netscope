@@ -14,7 +14,7 @@ export type ServiceTest={
 };
 export type AppHealth={at:number;checks:Record<string,ServiceTest[]>;android?:AndroidReport};
 export const actions:Record<string,string>={
- 'Додаток':'App','Вхід':'Login',avtoryzuvatysya:'Sign-in','Запуск':'Launch','Зависання':'Freezes','Завантаження':'Loading',
+ 'Додаток':'App','Вхід':'Login','Авторизація':'Sign-in',avtoryzuvatysya:'Sign-in','Запуск':'Launch','Зависання':'Freezes','Завантаження':'Loading',
  'Збої повідомлень':'Messaging','Перерахунок коштів':'Transfers','Помилки транзакцій':'Transactions',
  'Помилка500':'HTTP 500','Сигнал':'Signal','Дзвінки':'Calls','Проблеми з SMS':'SMS',
  'Перегляд відео':'Playback','Завантаження відео':'Video upload','Завантаження ігор':'Game downloads','Оновлення':'Updates','Збої в аудіо':'Audio'

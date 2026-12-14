@@ -7,7 +7,7 @@ import { api,displayDate,userMessage } from '@/lib/client';
 import { bins,day,type OutageReport } from '@/lib/outage-data';
 import { Card,Busy,Notice } from './ui';
 
-export default function Outages() {
+export default function Outages({radarEnabled=false}:{radarEnabled?:boolean}={}) {
   const tr=useTranslator();
   const [report,set]=useState<OutageReport|null>(null);
   const [error,fail]=useState('');
@@ -29,7 +29,7 @@ export default function Outages() {
   return <>
     <div className="hero outage-hero"><div><h1>{tr("Збої сервісів")}</h1><p>{tr("Мапи сервісів і мереж · оновлення кожні дві хвилини")}</p></div>
       <button className="button" aria-label={tr("Оновити")} disabled={busy} onClick={()=>reload(v=>v+1)}><RefreshCw size={16}/>{tr("Оновити")}</button></div>
-    <ServiceAtlas version={version}/>
+    <ServiceAtlas version={version} radarEnabled={radarEnabled}/>
     {busy&&!report&&<Busy/>}{error&&<Notice error>{tr(error)} {tr(report?'Показано попередні дані.':'')}</Notice>}
     {report&&<>
       <h2>{tr("Огляд за 7 календарних днів · UTC")}</h2><p className="muted">{tr("Дані отримано")} {displayDate(new Date(report.at).toISOString())}</p><div className="feed-grid">{report.feeds.map(f=><Card key={f.name} className="detail-card">

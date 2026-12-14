@@ -3,7 +3,6 @@ import './home.css';
 import './graphite.css';
 
 import {reliability} from '@/lib/performance';
-import {HomeGlobe} from './home-globe';
 import {Quality} from './quality';
 import {Guide} from './guide';
 import {useLatency} from './use-latency';
@@ -24,6 +23,7 @@ import { IpMiniMap } from './ip-mini-map';
 
 import { Busy, Card, IconBox, Notice } from './ui';
 
+const HomeGlobe = dynamic(() => import('./home-globe'), { ssr: false });
 const Lab = dynamic(()=>import('./server-lab'),{loading:()=> <Busy/>});
 const MonitorPanel = dynamic(() => import('./monitor-panel'), { loading: () => <Busy /> });
 // Keep the initial panel in the static HTML. Only client navigation needs a fallback.
@@ -87,7 +87,7 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
   const [ready,setReady]=useState(false);
   const [launchSpeed,setLaunchSpeed]=useState(false);
   const [requested, setTab] = useState<Tab>(tabs.find(t=>t.id===startTab)?.id??'overview');
-  const [features,setFeatures]=useState({lab:false,admin:false,diagnostics:false});
+  const [features,setFeatures]=useState({lab:false,admin:false,diagnostics:false,radar:false,dnsProbe:false});
   const visible=(id:string)=>id==='servers'?features.lab:id==='admin'||id==='partner'?features.admin:true;
   const tab=visible(requested)?requested:'overview';
   useEffect(()=>{
@@ -155,6 +155,7 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
   const [dnsbl,setDnsbl]=useState<DnsblResult|null>(null);
   const {latency,measuring,measure}=useLatency(tab==='overview');
   const [advanced,expand]=useState(false);
+  const [techTab,setTechTab]=useState<'network'|'privacy'|'device'>('network');
   useEffect(()=>{try{expand(localStorage.getItem('netscope-advanced')==='1')}catch{}},[]);
 
   const [dnsblLoading, setDnsblLoading] = useState(false);
@@ -221,19 +222,32 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
     };
   }, []);
 
+  function runTransition(update: () => void) {
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => void };
+    if (typeof doc.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      doc.startViewTransition(update);
+    } else {
+      update();
+    }
+  }
+
   function toggleTheme() {
     const next = !blackTheme;
-    document.documentElement.dataset.theme = next ? 'black' : 'light';
-    setBlackTheme(next);
+    runTransition(() => {
+      document.documentElement.dataset.theme = next ? 'black' : 'light';
+      setBlackTheme(next);
+    });
     try { localStorage.setItem('netscope-theme', next ? 'black' : 'light'); } catch { /* session-only when storage is disabled */ }
   }
 
   function navigate(path:string){
     const href=pathFor(path);
     if(href.startsWith('#')){location.hash=path;return}
-    if(location.pathname+location.search+location.hash!==href)history.pushState(null,'',href);
-    window.dispatchEvent(new Event('netscope-route'));
-    window.scrollTo(0,0);
+    runTransition(() => {
+      if(location.pathname+location.search+location.hash!==href)history.pushState(null,'',href);
+      window.dispatchEvent(new Event('netscope-route'));
+      window.scrollTo({top:0,behavior:'instant' as ScrollBehavior});
+    });
   }
   function follow(event:React.MouseEvent<HTMLAnchorElement>,path:string){
     if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.button!==0)return;
@@ -408,10 +422,23 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
           <ChevronRight size={16}/>{tr(current?.label)}
         </button>
         </>}
+        {!docked&&<nav className="top-nav" aria-label={tr("Швидкі розділи")}>
+          {([
+            ['overview','Мій інтернет',LayoutGrid],
+            ['speed','Спідтест',Gauge],
+            ['outages','Збої сервісів',ShieldAlert],
+            ['lookup','Перевірка сайту',Search],
+          ] as const).map(([path,label,Icon])=>(
+            <a key={path} href={pathFor(path)} className={'top-nav-link'+(tab===path?' active':'')}
+              aria-current={tab===path?'page':undefined} onClick={e=>follow(e,path)}>
+              <Icon size={16} aria-hidden="true"/><span>{tr(label)}</span>
+            </a>
+          ))}
+        </nav>}
         <div className="header-actions">
         <button className="button language-switch" type="button" lang={tr===translate?'uk':'en'}
           title={tr===translate?'Українська':'English'} aria-label={tr===translate?'UA · Перейти на українську':'EN · Switch to English'}
-          onClick={()=>setLanguage(tr===translate?'uk':'en')}>{tr===translate?'UA':'EN'}</button>
+          onClick={()=>runTransition(()=>{void setLanguage(tr===translate?'uk':'en')})}>{tr===translate?'UA':'EN'}</button>
         <button type="button" className="button icon-button theme-toggle" aria-label={tr("Чорна тема")} aria-pressed={blackTheme} title={tr(blackTheme ? 'Увімкнути світлу тему' : 'Увімкнути чорну тему')} onClick={toggleTheme}>
           {blackTheme ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>
@@ -452,6 +479,10 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
                 <span><MapPin/>{[identity?.city,identity?.country].filter(Boolean).join(', ')||tr('Локація невідома')}</span>
                 <span><Wifi/>{networkName||tr('Провайдер невідомий')}</span>
               </div>
+              {latency?.ms!=null&&<div className={'verdict-pill '+(latency.ms<45&&(latency.jitter??0)<15?'good':latency.ms<100?'ok':'warn')}>
+                <span className="verdict-dot"/>
+                {tr(latency.ms<45&&(latency.jitter??0)<15?'З’єднання швидке й стабільне':latency.ms<100?'З’єднання стабільне':'Підвищена затримка з’єднання')}
+              </div>}
               <div className="row actions">
                 <a href="/speed" className="action" onClick={e=>{
                   if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button!==0)return;
@@ -478,7 +509,7 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
               <div><small>IPv6</small>{ipv6||tr(v6.configured?'не вдалося перевірити':'не спостерігалася')}</div>
               <div><small>{tr('Часовий пояс')}</small>{identity?.timezone||'—'}</div>
               <a className="inline-button" href="/lookup" onClick={e=>follow(e,'lookup')}>{tr('Аналіз IP / Сайту')} ↗</a>
-              <button onClick={()=>document.getElementById('technical')?.scrollIntoView({block:'start'})}>{tr('Показати технічні деталі')} ↓</button>
+              <button onClick={()=>document.getElementById('technical')?.scrollIntoView({behavior:'smooth',block:'start'})}>{tr('Показати технічні деталі')} ↓</button>
             </div>}
           </div>
           <div className="row heading"><h2>{tr('Швидкі перевірки')}</h2>
@@ -497,9 +528,16 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
         </section>
         {loadError&&<Notice error>{tr(loadError)}</Notice>}
         {speed&&<Quality result={speed}/>}
-        <div id="technical" hidden={!advanced}>
-          <div className="stack-grid" style={{marginTop:22}}>
-            <Card className="detail-card">
+        <div id="technical" className="tech-collapse" data-open={advanced?'true':'false'} aria-hidden={!advanced}>
+          <div className="tech-collapse-inner">
+          {advanced&&<>
+          <div className="segment tech-tabs" role="tablist" aria-label={tr("Технічні деталі")}>
+            <button type="button" role="tab" aria-selected={techTab==='network'} aria-pressed={techTab==='network'} onClick={()=>setTechTab('network')}>{tr('Мережа й мапа')}</button>
+            <button type="button" role="tab" aria-selected={techTab==='privacy'} aria-pressed={techTab==='privacy'} onClick={()=>setTechTab('privacy')}>{tr('Приватність і VPN')}</button>
+            <button type="button" role="tab" aria-selected={techTab==='device'} aria-pressed={techTab==='device'} onClick={()=>setTechTab('device')}>{tr('Мій пристрій')}</button>
+          </div>
+          <div className="stack-grid tech-panel" key={techTab}>
+            {techTab==='privacy'&&<Card className="detail-card">
               <div className="card-title">
                 <IconBox icon={privacyStatus === 'clean' ? ShieldCheck : ShieldAlert} color={privacyStatus === 'clean' ? 'mint' : 'amber'} />
                 <h2>{tr("Приватність і VPN")}</h2>
@@ -551,8 +589,8 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
                   </div>
                 </div>
               )}
-            </Card>
-            <Card className="detail-card">
+            </Card>}
+            {techTab==='network'&&<Card className="detail-card">
               <div className="card-title"><IconBox icon={LocateFixed} color="violet" /><h2>{tr("Геолокація та мережеві деталі")}</h2></div>
               <dl className="facts-list">
                 <div><dt>{tr('Номер мережі (ASN)')}</dt><dd>{identity?.asn?'AS'+identity.asn:'—'}</dd></div>
@@ -566,10 +604,10 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
                 <div><dt>{tr("Джерело даних")}</dt><dd>{identity?.geoSource || '—'}</dd></div>
               </dl>
               <IpMiniMap lat={identity?.lat ?? null} lon={identity?.lon ?? null} label={tr(locationLabel || address || '')} />
-            </Card>
+            </Card>}
 
 
-          <Card className="detail-card">
+          {techTab==='device'&&<Card className="detail-card">
             <div className="card-title"><IconBox icon={Monitor} color="blue" /><h2>{tr("Детальна інформація про браузер, пристрій і залізо")}</h2></div>
             {device && (
               <div className="two-col-facts">
@@ -594,9 +632,9 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
                 </dl>
               </div>
             )}
-          </Card>
+          </Card>}
 
-          {identity && Object.keys(identity.requestHeaders).length > 0 && (
+          {techTab==='device'&&identity && Object.keys(identity.requestHeaders).length > 0 && (
             <Card className="detail-card">
               <div className="card-title"><IconBox icon={Terminal} color="amber" /><h2>{tr("HTTP-заголовки вашого браузера")}</h2></div>
               <dl className="facts-list">
@@ -610,6 +648,8 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
             </Card>
           )}
           </div>
+          </>}
+          </div>
         </div>
       </>}
 
@@ -618,7 +658,7 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
       {(tab==='servers'||tab==='partner'||tab==='admin')&&<Lab canManage={features.admin} admin={tab==='admin'} key={tab} join={tab==='partner'}/>}
       {tab === 'speed' && <Speed launch={launchSpeed} lab={features.lab} admin={features.admin} profile={identity} result={speed} onResult={setSpeed} />}
       {visited && <div hidden={tab !== 'monitor'}><MonitorPanel /></div>}
-      {tab === 'outages' && <InitialPanel initial={startTab === tab}><Outages /></InitialPanel>}
+      {tab === 'outages' && <InitialPanel initial={startTab === tab}><Outages radarEnabled={features.radar} /></InitialPanel>}
       {tab === 'analytics' && <InitialPanel initial={startTab === tab}><Analytics topic={topic} profile={identity} result={speed} /></InitialPanel>}
       {tab === 'calc' && <Calc section={calc} initialIp={address} />}
       <Guide page={activePath} follow={follow}/>
@@ -638,6 +678,22 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
       </div>
     </footer>
     <span className="sr-only" role="status">{tr(clipStatus)}</span>
+    <nav className="mobile-tabbar" aria-label={tr("Мобільна навігація")}>
+      {([
+        ['overview','Мій IP',LayoutGrid],
+        ['speed','Спідтест',Gauge],
+        ['outages','Збої',ShieldAlert],
+        ['lookup','Пошук',Search],
+      ] as const).map(([path,label,Icon])=>(
+        <a key={path} href={pathFor(path)} className={tab===path?'active':''}
+          aria-current={tab===path?'page':undefined} onClick={e=>follow(e,path)}>
+          <Icon size={19} aria-hidden="true"/><span>{tr(label)}</span>
+        </a>
+      ))}
+      <button type="button" onClick={showMenu} aria-haspopup="dialog" aria-controls="navigation">
+        <Menu size={19} aria-hidden="true"/><span>{tr('Меню')}</span>
+      </button>
+    </nav>
 
     <dialog ref={dialog} className="report-dialog" onClose={()=>setIncludeIp(false)}>
       <div className="dialog-head">

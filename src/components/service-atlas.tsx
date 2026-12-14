@@ -201,7 +201,7 @@ function RegionalPanel({local,version,initial,onLocal}:{initial:string;onLocal:(
             {local&&selected&&[...new Set(cityRows.map(r=>r.service))].map(n=><button key={n} onClick={()=>filter(n)}>{tr(n)}<b>{cityRows.filter(r=>r.service===n).length}</b></button>)}
             {(local?!cityRows.length:!visible.length)&&<p className="muted">{tr("Немає записів за цими фільтрами. Це не гарантує доступності сервісу.")}</p>}
             {!local&&visible.map((e,i)=><a key={e.url+'-'+e.start+'-'+i} target="_blank" rel="noreferrer" href={e.url}>
-              <strong>{tr(e.service)} <ArrowUpRight size={13}/></strong>
+              <strong className="inline-title">{tr(e.service)} <ArrowUpRight size={13}/></strong>
               <small className={e.community?'community-origin':e.end===null?'lost':''}>{tr(e.state)} · {tr(date(e.start))}</small>
               <span>{tr(e.title)}</span>
               <small>{e.areas.map(serviceName).map(tr).join(', ')||tr('Точну країну не визначено')}</small>
@@ -227,7 +227,7 @@ function RegionalPanel({local,version,initial,onLocal}:{initial:string;onLocal:(
     </>}
   </Card>;
 }
-export default function ServiceAtlas({version}:{version:number}){
+export default function ServiceAtlas({version,radarEnabled=false}:{version:number;radarEnabled?:boolean}){
   const tr=useTranslator();
   const [mode,set]=useState('services');
   const [initial,start]=useState('');
@@ -235,9 +235,9 @@ export default function ServiceAtlas({version}:{version:number}){
     <div className="segment map-tabs">
       <button aria-pressed={mode==='services'} onClick={()=>set('services')}><Globe2 size={17}/>{tr("Сервіси світу")}</button>
       <button aria-pressed={mode==='local'} onClick={()=>{start('');set('local')}}><MapPin size={17}/>{tr("Міста України")}</button>
-      <button aria-pressed={mode==='network'} onClick={()=>set('network')}>{tr("Мережі та DDoS")}</button>
+      <button aria-pressed={mode==='network'} onClick={()=>set('network')}>{tr(radarEnabled?"Мережі та DDoS":"Мережеві сигнали")}</button>
     </div>
-    {mode==='network'?<IncidentMap version={version}/>:<RegionalPanel initial={mode==='local'?initial:''} onLocal={name=>{
+    {mode==='network'?<IncidentMap version={version} radarEnabled={radarEnabled}/>:<RegionalPanel initial={mode==='local'?initial:''} onLocal={name=>{
       start(name);set('local');
       requestAnimationFrame(()=>document.querySelector('.map-tabs')?.scrollIntoView({block:'start'}));
     }} key={mode} local={mode==='local'} version={version}/>}

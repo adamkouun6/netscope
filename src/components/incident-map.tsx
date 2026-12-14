@@ -5,8 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { api, displayDate } from '@/lib/client';
 import { intersect, type Layer, type MapReport } from '@/lib/incident-map';
-import regions from '@/lib/regions.json';
-import world from '@/lib/world.json';
+type Shape = { id: string; name: string; d: string };
 import { Card, Busy, Notice } from './ui';
 
 const layers = {ukraine:'Україна',world:'Світ',attacks:'DDoS · HTTP'};
@@ -14,13 +13,14 @@ const radar='https://radar.cloudflare.com/security-and-attacks';
 const date=(n:number)=>displayDate(new Date(n).toISOString());
 const pct=(n:number)=>new Intl.NumberFormat(locale(),{maximumFractionDigits:3}).format(n)+'%';
 
-export default function IncidentMap({version}:{version:number}) {
+export default function IncidentMap({version,radarEnabled=false}:{version:number;radarEnabled?:boolean}) {
   const tr=useTranslator();
   const [layer,switchTo]=useState<Layer>('ukraine');
   const [days,period]=useState(7);
   const [selected,select]=useState('');
   const [hover,point]=useState('');
   const [zoom,resize]=useState(1);
+  const [shapes,setShapes]=useState<Shape[]>([]);
   const [result,save]=useState<{layer:Layer;data:MapReport}|null>(null);
   const [failed,fail]=useState(false);
   const scroller=useRef<HTMLDivElement>(null);
@@ -28,17 +28,21 @@ export default function IncidentMap({version}:{version:number}) {
   useEffect(()=>{
     const ac=new AbortController();
     fail(false);
-    api<MapReport>('incident-map?layer='+layer,{signal:AbortSignal.any([ac.signal,AbortSignal.timeout(21000)])})
-      .then(data=>{if(!ac.signal.aborted)save({layer,data});})
+    const shapeLoad = layer==='ukraine' ? import('@/lib/regions.json') : import('@/lib/world.json');
+    Promise.all([
+      shapeLoad,
+      api<MapReport>('incident-map?layer='+layer,{signal:AbortSignal.any([ac.signal,AbortSignal.timeout(12000)])})
+    ])
+      .then(([mod,data])=>{if(!ac.signal.aborted){setShapes(mod.default);save({layer,data});}})
       .catch(()=>{if(!ac.signal.aborted)fail(true);});
     return ()=>ac.abort();
   },[version,layer]);
   useEffect(()=>{list.current?.scrollTo(0,0);},[selected,days,layer]);
   const data=result?.layer===layer?result.data:null;
-  const ready=data?.status==='ready';
+  const ready=data?.status==='ready'&&shapes.length>0;
   const attack=layer==='attacks';
   const local=layer==='ukraine';
-  const shapes=local?regions:world;
+  const availableLayers=(Object.keys(layers) as Layer[]).filter(k=>k!=='attacks'||radarEnabled);
   const names=new Map(shapes.map(r=>[r.id,r.name]));
   const events=data?intersect(data.events,data.at,days):[];
   const values=new Map<string,number>(attack?Object.entries(data?.shares??{}):[]);
@@ -64,7 +68,7 @@ export default function IncidentMap({version}:{version:number}) {
   return <Card className="detail-card atlas">
     <div className="tele-row">
       <h2>{tr("Мапа мережевих подій")}</h2>
-      <div className="segment">{(Object.keys(layers) as Layer[]).map(k=>
+      <div className="segment">{availableLayers.map(k=>
         <button key={k} aria-pressed={layer===k} onClick={()=>{switchTo(k);select('');point('');resize(1);}}>{tr(layers[k])}</button>)}</div>
     </div>
     <div className="tele-row atlas-sub">

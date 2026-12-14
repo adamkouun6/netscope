@@ -27,7 +27,7 @@ const analytics=!dev && process.env.ANALYTICS_UPDATE!=='0' && process.env.NET_SC
 
 const lab = features.lab
   ? await (await import('./services/speed-node/lab.mjs')).createLab(Number(port)) : null;
-const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, (request, response) => {
+const server = createServer({ requestTimeout: 70_000, headersTimeout: 66_000 }, (request, response) => {
   const reply=(code,obj)=>{
     response.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});
     response.end(JSON.stringify(obj));
@@ -83,11 +83,12 @@ const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, 
   });
 });
 
-// Warm the two public, non-personalized reports through the same route and
+// Warm public, non-personalized reports through the same route and
 // rate limiter as readers. A warm hit performs no external requests.
 let warmTimer;
 async function warmReports(){
-  await Promise.all(['service-map','outages'].map(async tool=>{
+  const routes=['service-map','outages','service-signals','incident-map?layer=ukraine','incident-map?layer=world'];
+  await Promise.all(routes.map(async tool=>{
     if(draining)return;
     try{
       const response=await fetch('http://127.0.0.1:'+port+'/api/'+tool,{
@@ -98,6 +99,7 @@ async function warmReports(){
     }catch(error){console.warn('Report warmup',tool,error.name);}
   }));
 }
+server.keepAliveTimeout = 65_000;
 server.listen(port, hostname, () => {
   console.log(`NetScope listening on http://${hostname}:${port}`);
   if(!dev && hostname==='0.0.0.0' && features.mode==='public' && process.env.WARM_REPORTS!=='0'){

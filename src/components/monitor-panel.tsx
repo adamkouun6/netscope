@@ -110,7 +110,7 @@ export default function MonitorPanel() {
   return <>
     <div className="hero"><div><h1>{tr("Стабільність з’єднання")}</h1><p>{tr("Один HTTPS-запит кожні 5 секунд. Залиште сторінку відкритою, поки триває тест.")}</p></div></div>
     <Card className="detail-card tele">
-      <label><input type="checkbox" checked={awake} onChange={e=>wake(e.target.checked)}/> {tr('Не вимикати екран під час тесту')}</label>
+      <label className="check-label"><input type="checkbox" checked={awake} onChange={e=>wake(e.target.checked)}/> {tr('Не вимикати екран під час тесту')}</label>
       {awake&&wakeFailed&&<Notice>{tr('Утримання екрана недоступне')}</Notice>}
       <NodePicker monitor value={id} disabled={running} change={value=>{if(id!==value){choose(value);set([]);begin(0);}}}/>
       <div className="tele-row"><div className="segment" aria-label={tr("Тривалість")}>{[1,5,15,30,60].map(n=>

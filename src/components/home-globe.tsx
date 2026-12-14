@@ -7,17 +7,25 @@ const geo=[
 [-6,50,1,51,1,53,-2,56,-1,58,-6,59,-5,55,-3,54,-5,53],[-11,51,-7,51,-6,55,-10,55],[-25,64,-15,63,-13,66,-23,67],[-54,60,-43,60,-22,70,-15,80,-42,84,-70,77,-51,70],[47,-25,50,-15,49,-12,44,-17,43,-23],[7,43,10,43,10,39,8,39],[12,38,16,38,15,36],[-80,10,-65,11,-49,1,-35,-6,-41,-20,-54,-35,-67,-53,-76,-47,-71,-20,-81,-4],[-169,65,-158,70,-143,70,-115,70,-77,72,-60,57,-54,50,-68,45,-74,40,-81,25,-87,30,-98,23,-90,16,-81,9,-91,14,-112,27,-122,37,-126,50,-139,60,-163,56],
 [113,-22,115,-34,131,-31,146,-39,154,-28,146,-16,142,-11,140,-18,130,-12,120,-17],[166,-46,176,-36,178,-38,170,-46],[130,31,142,44,145,44,141,36,134,33],[108,5,117,7,119,-4,110,-5],[96,5,106,-6,114,-8,106,-8],[130,-2,143,-3,151,-10,136,-7],[119,18,124,7,126,8,122,18]
 ];
-const dots:[number,number][]=[],rad=Math.PI/180,pi=Math.PI;
-for(let lat=-60;lat<82;lat+=1.52){
- for(let lon=-180;lon<180;lon+=1.52/Math.cos(lat*rad)){
- if(geo.some(poly=>{
- let inside=false;
- for(let i=0,j=poly.length-2;i<poly.length;j=i,i+=2){
- if((poly[i+1]>lat)!==(poly[j+1]>lat)&&lon<(poly[j]-poly[i])*(lat-poly[i+1])/(poly[j+1]-poly[i+1])+poly[i])inside=!inside;
+let cachedDots:[number,number][]|null=null;
+const rad=Math.PI/180,pi=Math.PI;
+function getDots(){
+ if(cachedDots)return cachedDots;
+ const list:[number,number][]=[];
+ for(let lat=-60;lat<82;lat+=1.52){
+  for(let lon=-180;lon<180;lon+=1.52/Math.cos(lat*rad)){
+   if(geo.some(poly=>{
+    let inside=false;
+    for(let i=0,j=poly.length-2;i<poly.length;j=i,i+=2){
+     if((poly[i+1]>lat)!==(poly[j+1]>lat)&&lon<(poly[j]-poly[i])*(lat-poly[i+1])/(poly[j+1]-poly[i+1])+poly[i])inside=!inside;
+    }
+    return inside;
+   }))list.push([lon,lat]);
+  }
  }
- return inside;
- }))dots.push([lon,lat]);
- }}
+ cachedDots=list;
+ return list;
+}
 
 export function HomeGlobe({lat,lon,label}:{lat?:number|null;lon?:number|null;label?:string|null}){
  const canvas=useRef<HTMLCanvasElement>(null);
@@ -71,7 +79,7 @@ function draw(now:number){
  c.stroke();
  }
  c.fillStyle=day?'#079657':'#67fa9c';c.beginPath();
- for(const dot of dots){
+ for(const dot of getDots()){
  const [a,b,z]=project(...dot);if(z<.04)continue;
  const size=r*.0089*Math.sqrt(z);
  c.moveTo(a+size,b);c.arc(a,b,size,0,pi*2);
@@ -108,3 +116,4 @@ motion.addEventListener('change',redraw);
  },[lat,lon,label]);
  return <canvas ref={canvas} className="world" aria-hidden="true"/>;
 }
+export default HomeGlobe;

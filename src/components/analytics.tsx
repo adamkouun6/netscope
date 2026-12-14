@@ -151,7 +151,8 @@ function UpdateState(){
  const saved=/попередн|збережено|HTTP [45]/.test([data?.speed,data?.providers].join(' '));
  const uk=locale()==='uk-UA';
  const state=stale?(uk?'Затримка оновлення':'Update overdue'):saved?(uk?'Частково з архіву':'Partially cached'):(uk?'Перевірка актуальна':'Check up to date');
- return data?.checked?<p className="muted"><strong>{state}</strong> · {tr("Перевірено")} {new Date(data.checked).toLocaleString(locale())} · Ookla — {tr(data.speed)} · SpeedGeo — {tr(data.providers)}</p>:null;
+ const cleanProviders=data?.providers?.replace(/\s*\(HTTP \d+\)/g,'');
+ return data?.checked?<p className="muted"><strong>{state}</strong> · {tr("Перевірено")} {new Date(data.checked).toLocaleString(locale())} · Ookla — {tr(data.speed)} · SpeedGeo — {tr(cleanProviders)}</p>:null;
 }
 export default function Analytics({profile,result,topic}:{topic:Topic;profile:Identity|null;result:SpeedResult|null}){
   const tr=useTranslator();

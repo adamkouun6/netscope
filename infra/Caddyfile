@@ -31,7 +31,9 @@
       header Content-Type text/html*
     }
   }
-  reverse_proxy web:3000 {
-    header_up X-NetDiag-Edge-IP {remote_host}
-  }
+	reverse_proxy web:3000 {
+		lb_try_duration 12s
+		lb_try_interval 250ms
+		header_up X-NetDiag-Edge-IP {remote_host}
+	}
 }

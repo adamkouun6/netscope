@@ -20,7 +20,7 @@ async function load(layer:Layer):Promise<MapReport> {
       const local=layer==='ukraine';
       const query=new URLSearchParams({entityType:local?'region':'country',from:String(Math.floor((at-7*day)/1000)),until:String(Math.floor(at/1000)),limit:'500'});
       if(local) query.set('relatedTo','country/UA');
-      const raw=await upstream<{error:unknown;data:Ioda[]}>('https://api.ioda.inetintel.cc.gatech.edu/v2/outages/events?'+query,{},18000);
+      const raw=await upstream<{error:unknown;data:Ioda[]}>('https://api.ioda.inetintel.cc.gatech.edu/v2/outages/events?'+query,{},6500);
       if(raw.error||!Array.isArray(raw.data)) throw Error();
       report.partial=raw.data.length>=500;
       const events:SignalRow[]=[];
@@ -46,7 +46,7 @@ export async function incidentMap(layer:Layer) {
   if(running) return running;
   const task=load(layer).then(async report=>{
     if(report.status==='ready') {
-      await saveCache(key+'-previous',report,1800);
+      await saveCache(key+'-previous',report,7200);
     } else if(report.status==='unavailable') {
       const previous=await cached<MapReport>(key+'-previous');
       if(previous) report={...previous,stale:true};

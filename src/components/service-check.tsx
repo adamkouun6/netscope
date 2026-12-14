@@ -75,9 +75,9 @@ export function ServiceCheck({data,version,onMap}:{onMap:(name:string)=>void;dat
  const countries=new Intl.DisplayNames(en?'en':'uk',{type:'region'});
  const url='https://explorer.ooni.org/search?test_name=web_connectivity&domain='+site?.host+'&since='+(fresh?.since??'');
  return <section className="service-check">
-   <OutageTiles report={data} signals={fresh} selected={selected} onSelect={n=>{
+   <OutageTiles report={data} signals={fresh} geo={geo} pending={pending} selected={selected} onSelect={n=>{
      select(n);
-     requestAnimationFrame(()=>document.getElementById('outage-detail')?.scrollIntoView({block:'start'}));
+     requestAnimationFrame(()=>document.getElementById('outage-detail')?.scrollIntoView({behavior:'smooth',block:'start'}));
    }}/>
    <details className="dns-check"><summary>{en?'Check a domain (DNS)':'Перевірити домен (DNS)'}</summary>
    <form onSubmit={check}>

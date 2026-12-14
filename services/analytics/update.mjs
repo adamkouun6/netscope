@@ -72,7 +72,10 @@ async function refreshPages(){
  const places=await read('providers');
  for(let i=0;i<places.length;i++){
    if(i)await new Promise(resolve=>setTimeout(resolve,1100));
-   const r=await fetch('https://www.speedgeo.net/statistics/ukraine'+places[i].path,{signal:AbortSignal.timeout(15000)});
+   const r=await fetch('https://www.speedgeo.net/statistics/ukraine'+places[i].path,{
+     headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36','Accept':'text/html,application/xhtml+xml','Accept-Language':'en-US,en;q=0.9'},
+     signal:AbortSignal.timeout(15000)
+   });
    if(!r.ok)throw Error('HTTP '+r.status);
    places[i]=parse(await r.text(),places[i]);
  }
