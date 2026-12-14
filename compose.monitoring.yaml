@@ -1,0 +1,32 @@
+services:
+  web:
+    environment:
+      METRICS_HOST: 0.0.0.0
+    networks: [ingress, storage, probe-link, web-egress, monitoring]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=14d","--storage.tsdb.retention.size=1GB"]
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics-data:/prometheus
+    networks: [monitoring]
+  grafana:
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports: ["127.0.0.1:3030:3000"]
+    volumes:
+      - ./infra/monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [monitoring, ingress]
+networks:
+  monitoring:
+    internal: true
+volumes:
+  metrics-data:
+  grafana-data:

@@ -1,0 +1,37 @@
+{
+  servers {
+    timeouts {
+      read_header 10s
+      read_body 35s
+      write 60s
+      idle 60s
+    }
+  }
+}
+{$SITE_ADDRESS} {
+  @secure protocol https
+  header @secure Strict-Transport-Security "max-age=2592000"
+  header {
+    -X-Powered-By
+    -X-NetDiag-Client-IP
+  }
+  @lab path /api/local-lab /api/local-lab/* /api/speed-session /api/download /api/upload
+  respond @lab 404
+  encode zstd gzip
+  @forms path /api/*
+  request_body @forms {
+    max_size 64KB
+  }
+  request_body {
+    max_size 5MB
+  }
+  header {
+    Cache-Control "private, no-cache, must-revalidate"
+    match {
+      header Content-Type text/html*
+    }
+  }
+  reverse_proxy web:3000 {
+    header_up X-NetDiag-Edge-IP {remote_host}
+  }
+}

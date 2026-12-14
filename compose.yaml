@@ -1,0 +1,154 @@
+x-app-image: &app-image
+  build:
+    context: .
+    args:
+      NEXT_PUBLIC_NODE_KYIV: ${NEXT_PUBLIC_NODE_KYIV:-}
+      NEXT_PUBLIC_NODE_DNIPRO: ${NEXT_PUBLIC_NODE_DNIPRO:-}
+      NEXT_PUBLIC_NODE_LVIV: ${NEXT_PUBLIC_NODE_LVIV:-}
+      NEXT_PUBLIC_NODE_ODESA: ${NEXT_PUBLIC_NODE_ODESA:-}
+  image: netscope:3.0
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+    networks: [ingress]
+
+  web:
+    <<: *app-image
+    environment:
+      CLOUDFLARE_RADAR_TOKEN: ${CLOUDFLARE_RADAR_TOKEN:-}
+      NET_SCOPE_MODE: public
+      GEO_MONITOR: ${GEO_MONITOR:-1}
+      OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
+      ANALYTICS_UPDATE: '0'
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      NEXT_PUBLIC_NODE_KYIV: ${NEXT_PUBLIC_NODE_KYIV:-}
+      NEXT_PUBLIC_NODE_DNIPRO: ${NEXT_PUBLIC_NODE_DNIPRO:-}
+      NEXT_PUBLIC_NODE_LVIV: ${NEXT_PUBLIC_NODE_LVIV:-}
+      NEXT_PUBLIC_NODE_ODESA: ${NEXT_PUBLIC_NODE_ODESA:-}
+      TRUST_PRIVATE_EDGE: '1'
+      REDIS_URL: redis://cache:6379
+      CACHE_REDIS_URL: redis://responses:6379
+      DIAGNOSTIC_NODE: ${DIAGNOSTIC_NODE:-Вузол NetScope}
+      PROBE_SERVICE_URL: http://probe:3100
+      PROBE_SERVICE_TOKEN: ${PROBE_SERVICE_TOKEN:?Set PROBE_SERVICE_TOKEN in .env}
+      SPEED_SECRET: ${SPEED_SECRET:-}
+      GEOIP_CITY_DB: ${GEOIP_CITY_DB:-}
+      GEOIP_ASN_DB: ${GEOIP_ASN_DB:-}
+      GEOIP_ISP_DB: ${GEOIP_ISP_DB:-}
+      GEOIP_NETWORK_DB: ${GEOIP_NETWORK_DB:-}
+      AUTO_PUBLIC_IP: ${AUTO_PUBLIC_IP:-0}
+      GEOIP_ONLINE_FALLBACK: ${GEOIP_ONLINE_FALLBACK:-0}
+      GEOIP_DATA_DIR: /data
+      DIAGNOSTIC_HOSTS: ${DIAGNOSTIC_HOSTS:-}
+      IPV4_PROBE_URL: ${IPV4_PROBE_URL:-}
+      IPV6_PROBE_URL: ${IPV6_PROBE_URL:-}
+      DASHBOARD_ORIGINS: ${DASHBOARD_ORIGINS:-}
+      DNS_PROBE_ZONE: ${DNS_PROBE_ZONE:-}
+      WEBRTC_STUN_URL: ${WEBRTC_STUN_URL:-}
+    volumes:
+      - ./data:/data:ro
+      - analytics-data:/app/public/analytics:ro
+    depends_on:
+      cache: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+      start_period: 20s
+    networks: [ingress, storage, probe-link, web-egress]
+
+  analytics:
+    build:
+      context: .
+      target: analytics
+    restart: unless-stopped
+    volumes:
+      - analytics-data:/app/public/analytics
+      - analytics-backups:/backups
+    networks: [web-egress]
+
+  probe:
+    <<: *app-image
+    image: netscope-probe:1.0
+    build:
+      context: .
+      target: probe
+    command: [node, --import, tsx, services/probe-server.ts]
+    environment:
+      DIAGNOSTIC_NODE: ${DIAGNOSTIC_NODE:-Вузол NetScope}
+      DIAGNOSTIC_HOSTS: ${DIAGNOSTIC_HOSTS:-}
+      GEOIP_DATA_DIR: /data
+      PROBE_SERVICE_TOKEN: ${PROBE_SERVICE_TOKEN:?Set PROBE_SERVICE_TOKEN in .env}
+      GEOIP_ASN_DB: ${GEOIP_ASN_DB:-}
+      GEOIP_CITY_DB: ${GEOIP_CITY_DB:-}
+    sysctls:
+      net.ipv4.ping_group_range: "1000 1000"
+    volumes:
+      - ./data:/data:ro
+    networks: [probe-link, probe-egress]
+
+  responses:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: [redis-server, --save, '', --appendonly, 'no', --maxmemory, "${REDIS_RESPONSES_MEMORY:-96mb}", --maxmemory-policy, allkeys-lru]
+    networks: [storage]
+
+  cache:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: [redis-server, --save, '', --appendonly, 'no', --maxmemory, "${REDIS_STATE_MEMORY:-192mb}", --maxmemory-policy, noeviction]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [storage]
+
+  dns-observer:
+    <<: *app-image
+    profiles: [dns]
+    command: [node, services/dns-observer.mjs]
+    environment:
+      DNS_PROBE_ZONE: ${DNS_PROBE_ZONE:-}
+      DNS_PROBE_NS: ${DNS_PROBE_NS:-}
+      REDIS_URL: redis://cache:6379
+    ports:
+      - "${DNS_PUBLIC_PORT:-53}:5353/udp"
+      - "${DNS_PUBLIC_PORT:-53}:5353/tcp"
+    depends_on:
+      cache: { condition: service_healthy }
+    networks: [storage, dns-ingress]
+
+networks:
+  ingress:
+  storage:
+    internal: true
+  probe-link:
+    internal: true
+  web-egress:
+  probe-egress:
+  dns-ingress:
+
+volumes:
+  analytics-data:
+  analytics-backups:
+  caddy-data:
+  caddy-config:
+

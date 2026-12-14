@@ -1,0 +1,36 @@
+name: NetScope
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node tests/runtime-modes.mjs
+      - run: |
+          docker compose -f compose.yaml -f compose.monitoring.yaml config --quiet
+          docker compose build web analytics probe
+          docker compose -f compose.yaml -f compose.monitoring.yaml up -d --wait --wait-timeout 150
+          curl --fail http://localhost:8080/readyz
+          curl --fail --retry 8 --retry-connrefused --retry-delay 2 http://localhost:3030/api/health
+          docker compose -f compose.yaml -f compose.monitoring.yaml down
+        env:
+          PROBE_SERVICE_TOKEN: ci-placeholder
+          GEO_MONITOR: '0'
+          GRAFANA_ADMIN_PASSWORD: ci-ephemeral-only
+      - run: docker run --rm -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
+      - run: |
+          npx playwright install --with-deps chromium
+          ANALYTICS_UPDATE=0 PORT=3019 NET_SCOPE_MODE=admin npm start &
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3019/readyz
+          node tests/ui-smoke.mjs

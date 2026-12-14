@@ -1,0 +1,54 @@
+{
+  admin off
+  auto_https off
+  servers {
+    trusted_proxies static 127.0.0.1/32
+    client_ip_headers CF-Connecting-IP
+    timeouts {
+      read_header 10s
+      read_body 35s
+      write 60s
+      idle 60s
+    }
+  }
+}
+
+:8081 {
+  bind 127.0.0.1
+  @wrongHost not host netscope.org.uk www.netscope.org.uk
+  @www host www.netscope.org.uk
+  @missingIP client_ip 127.0.0.1/32
+  @plain header X-Forwarded-Proto http
+  @api path /api/*
+  route {
+    respond @wrongHost 404
+    respond @missingIP 403
+    redir @www https://netscope.org.uk{uri} 308
+    redir @plain https://netscope.org.uk{uri} 308
+    header {
+      Strict-Transport-Security "max-age=2592000"
+      -X-Powered-By
+      -X-NetDiag-Client-IP
+    }
+    request_body @api {
+      max_size 64KB
+    }
+    request_body {
+      max_size 5MB
+    }
+    @lab path /api/local-lab /api/local-lab/* /api/speed-session /api/download /api/upload
+    respond @lab 404
+    encode zstd gzip
+    header {
+      Cache-Control "private, no-cache, must-revalidate"
+      match {
+        header Content-Type text/html*
+      }
+    }
+    reverse_proxy web:3000 {
+      header_up X-NetDiag-Edge-IP {client_ip}
+      header_up -X-NetDiag-Client-IP
+      header_up X-Forwarded-Proto https
+    }
+  }
+}

@@ -1,0 +1,40 @@
+# Use with compose.yaml on the Debian guest only. Never publish port 8081.
+services:
+  analytics:
+    mem_limit: 1536m
+    cpus: 1.0
+    environment:
+      OPENBLAS_NUM_THREADS: "1"
+
+  web:
+    environment:
+      PUBLIC_ORIGIN: https://netscope.org.uk
+
+  tunnel-gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    volumes:
+      - ./infra/Caddyfile.tunnel:/etc/caddy/Caddyfile:ro
+    networks: [ingress]
+    depends_on:
+      web: { condition: service_healthy }
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    restart: unless-stopped
+    network_mode: service:tunnel-gateway
+    depends_on: [tunnel-gateway]
+    command: [tunnel, --no-autoupdate, run, --token-file, /run/secrets/tunnel-token]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    volumes:
+      - type: bind
+        source: /etc/netscope/tunnel-token
+        target: /run/secrets/tunnel-token
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,30 @@
+services:
+  node:
+    image: node:24-alpine
+    user: node
+    command: ["node", "/app/server.mjs"]
+    volumes:
+      - ./server.mjs:/app/server.mjs:ro
+    environment:
+      CITY: ${CITY:?Set CITY}
+      SITE_ORIGIN: ${SITE_ORIGIN:?Set SITE_ORIGIN}
+      DAILY_MIB: ${DAILY_MIB:-4096}
+      BIND: 0.0.0.0
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      NODE_HOST: ${NODE_HOST:?Set NODE_HOST}
+    ports: ["80:80","443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - data:/data
+      - config:/config
+    depends_on: [node]
+volumes:
+  data:
+  config:
