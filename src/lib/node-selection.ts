@@ -19,7 +19,7 @@ export function rankNodes(rows:Candidate[]){
       const downPart=r.mbps/best;
       const upPart=r.upMbps?r.upMbps/bestUp:0;
       // Balanced bidirectional score: penalize nodes heavily throttled in either direction.
-      const balance=Math.min(downPart,upPart)<.25?.75:1;
+      const balance=Math.min(downPart,upPart)<.45?.65:1;
       return (.52*downPart+.28*upPart)*balance+lat;
     }
     // Relative throughput carries 80%. Latency credit halves at 40 ms.
@@ -98,7 +98,10 @@ export function shortlist(rows:Candidate[],location?:Location|null){
    const distance=Math.hypot(city[0]-location.lat,(city[1]-location.lon)*Math.cos(location.lat*Math.PI/180));
    return row.ms!+Math.min(5,distance/4);
  }
- return rows.filter(r=>r.ms!==null).sort((a,b)=>cost(a)-cost(b)).slice(0,3);
+ const top=rows.filter(r=>r.ms!==null).sort((a,b)=>cost(a)-cost(b)).slice(0,3);
+ const cloud=rows.find(r=>r.id==='cloud'&&r.ms!==null);
+ if(cloud&&top.length===3&&!top.some(r=>r.id==='cloud'))top[2]=cloud;
+ return top;
 }
 export async function selectNode(signal:AbortSignal,ping:Probe,download:Probe=probeDownload,options?:{location?:Location|null;eco?:boolean;upload?:Probe}){
   const rows=await Promise.all(candidates.map(async(id):Promise<Candidate>=>{

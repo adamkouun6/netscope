@@ -190,7 +190,7 @@ export async function runSpeed(onProgress:(progress:SpeedProgress)=>void,signal:
      const libre=down&&server&&!nodeCity(id)&&id!=='cloud'&&id!=='kyiv';
      const unit=libre?MiB:65536;
      const share=Math.floor(budget/streams/unit)*unit;
-     let size=down&&id==='kyiv'?share:!down&&server&&v2?MiB:server?unit* (libre?1:v2?4:2):4*MiB;
+     let size=down&&id==='kyiv'?share:server&&v2&&(!down||id==='cloud')?MiB:server?unit* (libre?1:v2?4:2):4*MiB;
      while(!stop.aborted&&performance.now()<deadline){
        if(adaptive&&!calibrated&&performance.now()-start>=850&&bytes>0){
            calibrated=true;
@@ -226,7 +226,7 @@ export async function runSpeed(onProgress:(progress:SpeedProgress)=>void,signal:
        }
        if(!done)throw Error('Отримано неповні тестові дані.');
        const elapsed=performance.now()-t;
-       const max=server?8*MiB:4*MiB;
+       const max=id==='cloud'&&down?24*MiB:server?8*MiB:4*MiB;
        size=down&&id==='kyiv'?share:
           Math.max(unit,Math.round(chunkSize(done,elapsed,max)/unit)*unit);
        if(!down&&performance.now()+Math.max(50,elapsed*size/done)>deadline){
