@@ -54,7 +54,7 @@ export default function SpeedPanel({ launch=false,lab,admin,profile,result, onRe
     }catch(e){if(!controller.signal.aborted)setError(userMessage(e))}
     finally{pick(false);activeTest.current=null}
   }
-  const [server, setServer] = useState<NodeId>(result&&ids.includes(result.serverId)&&(result.serverId!=='local'||lab)?result.serverId:ids.find(id=>id.startsWith('ua_'))??'kyiv');
+  const [server, setServer] = useState<NodeId>(result&&ids.includes(result.serverId)&&(result.serverId!=='local'||lab)?result.serverId:ids.find(id=>id.startsWith('ua_'))??'cloud');
   const activeTest = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -193,7 +193,7 @@ export default function SpeedPanel({ launch=false,lab,admin,profile,result, onRe
 <h3>{tr("Сервер")}</h3>
         {v3&&<label className="meter-check"><input type="checkbox" checked={automatic} disabled={running||picking} onChange={e=>{
           setAutomatic(e.target.checked);rank([]);onResult(null);
-          if(e.target.checked&&server==='local')setServer('kyiv');
+          if(e.target.checked&&server==='local')setServer('cloud');
         }}/> {tr('Вибирати вузол перед кожним тестом')}</label>}
       <div className="tele-row"><button className="button" disabled={running} onClick={()=>picking?activeTest.current?.abort():void auto()}>{tr(picking?'Скасувати автовибір':'Авто · пінг і швидкість')}</button>
       <small>{tr('Автовибір надсилає запити до всіх зовнішніх вузлів. Вони бачать вашу IP-адресу.')} {tr('Додатково до бюджету тесту до')} {(v3?mode==='eco'?0:Math.min(3,candidates.length):candidates.length)*probeMiB} {tr('МіБ')} {tr('корисних даних.')}</small></div>

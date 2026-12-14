@@ -35,7 +35,7 @@ export async function probeDownload(id:NodeId,signal:AbortSignal){
   const limit=probeMiB*MiB;
   const timeout=AbortSignal.timeout(2000);
   const end=new AbortController();
-  const start=performance.now();
+  let start=performance.now(),warmAt=0,warmBytes=0;
   let bytes=0;
   try{
     const url=new URL(server.down);
@@ -44,11 +44,13 @@ export async function probeDownload(id:NodeId,signal:AbortSignal){
       referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,timeout,end.signal])});
     if(!response.ok||!response.body||response.headers.get('content-type')?.includes('text/html')||
        (nodeCity(id)&&response.headers.get('x-netscope-city')!==nodeCity(id)))return null;
+    start=performance.now();
     const reader=response.body.getReader();
     while(bytes<limit){
       const part=await reader.read();
       if(part.done)return null;
       bytes+=Math.min(part.value.length,limit-bytes);
+      if(!warmAt&&bytes>=524288&&bytes<limit){warmAt=performance.now();warmBytes=bytes;}
     }
   }catch{
     signal.throwIfAborted();
@@ -57,7 +59,9 @@ export async function probeDownload(id:NodeId,signal:AbortSignal){
   }finally{
     end.abort();
   }
-  return bytes*.008/Math.max(1,performance.now()-start);
+  const now=performance.now();
+  if(warmAt&&bytes-warmBytes>=MiB&&now-warmAt>=25)return (bytes-warmBytes)*.008/(now-warmAt);
+  return bytes*.008/Math.max(1,now-start);
 }
 
 export async function probeUpload(id:NodeId,signal:AbortSignal){
