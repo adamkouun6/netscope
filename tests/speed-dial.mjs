@@ -19,7 +19,11 @@ try{
  await shot('initial');await fit();
  await click('.meter-gear');
  await fit();await shot('settings');
- await click('.meter-sheet .speed-mode button:nth-child(3)');
+ const modes=p.locator('.meter-sheet .speed-mode button');
+ assert.equal(await modes.count(),3);
+ assert.match(await p.locator('.meter-sheet .segment[role="group"] button[aria-pressed="true"]').innerText(),/Cloudflare/);
+ assert.equal(await p.locator('.meter-sheet .meter-check input').isChecked(),false);
+ await modes.filter({hasText:/Економний/}).click();
  await click('.meter-apply');
  if(width===320){await p.close();continue}
  await click('.meter-start');

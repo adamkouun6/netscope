@@ -21,7 +21,7 @@ try{
  await btn('До NetScope').click();
  await btn('Звичайний · 10 с').click();
  await btn('Готово').click();
- await btn('Запустити тест').click();
+ await btn('Почати тест швидкості').click();
  await btn('Повторити тест').waitFor();
  await page.goto(root+'#admin');
  await page.getByText(/P95 ·/).first().waitFor();

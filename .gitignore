@@ -17,3 +17,8 @@ screenshot-*.png
 .local-test/
 playwright-report/
 backups/
+
+# operational logs from deploy scripts
+deploy/**/*.log
+# local tool output
+Claude outputs/

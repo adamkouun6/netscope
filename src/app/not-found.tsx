@@ -1,4 +1,6 @@
 'use client';
+import './globals.css';
+import {localized} from '@/lib/site';
 
 import {useEffect} from 'react';
 import {Activity} from 'lucide-react';
@@ -11,7 +13,7 @@ export default function NotFound(){
   useEffect(()=>syncTitle(title+' · NetScope'),[title]);
   return <>
     <header className="site-header"><div className="header-inner">
-      <a className="brand" href="/"><span className="brand-icon"><Activity size={23}/></span><span>Net<span>Scope</span></span></a>
+      <a className="brand" href={localized('/',en)}><span className="brand-icon"><Activity size={23}/></span><span>Net<span>Scope</span></span></a>
       <button className="button language-switch" onClick={()=>setLanguage(en?'uk':'en')}>{en?'UA':'EN'}</button>
     </div></header>
     <main style={{maxWidth:640,margin:'10vh auto',textAlign:'center',padding:24}}>
@@ -19,11 +21,11 @@ export default function NotFound(){
       <h1>{title}</h1>
       <p className="muted">{en?'Check the address or choose a tool below.':'Перевірте адресу або виберіть один з інструментів.'}</p>
       <nav style={{display:'flex',flexWrap:'wrap',justifyContent:'center',gap:10,marginTop:24}}>
-        <a className="button primary" href="/">{en?'Home':'На головну'}</a>
-        <a className="button" href="/speed">{en?'Speed test':'Спідтест'}</a>
-        <a className="button" href="/lookup">{en?'IP lookup':'Перевірка IP'}</a>
-        <a className="button" href="/tools/dns">DNS</a>
-        <a className="button" href="/outages">{en?'Outages':'Збої'}</a>
+        <a className="button primary" href={localized('/',en)}>{en?'Home':'На головну'}</a>
+        <a className="button" href={localized('/speed',en)}>{en?'Speed test':'Спідтест'}</a>
+        <a className="button" href={localized('/lookup',en)}>{en?'IP lookup':'Перевірка IP'}</a>
+        <a className="button" href={localized('/tools/dns',en)}>DNS</a>
+        <a className="button" href={localized('/outages',en)}>{en?'Outages':'Збої'}</a>
       </nav>
     </main>
   </>;

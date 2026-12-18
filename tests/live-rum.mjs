@@ -1,20 +1,16 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-if(!process.argv.includes('--live'))throw Error('Pass --live to verify real Cloudflare analytics');
+// The site is served directly (no Cloudflare proxy): no analytics beacon may load and CSP must not allow one.
+if(!process.argv.includes('--live'))throw Error('Pass --live to check the public site');
 const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
 try{
  const page=await browser.newPage();
- const errors=[];
- page.on('console',msg=>{if(/Content Security Policy/i.test(msg.text()))errors.push(msg.text().slice(0,160))});
+ const beacons=[];
+ page.on('request',r=>{if(/cloudflareinsights|\/cdn-cgi\/rum/.test(r.url()))beacons.push(r.url())});
  for(const path of ['/','/speed','/privacy']){
-   const [script,report]=await Promise.all([
-    page.waitForResponse(r=>r.url().startsWith('https://static.cloudflareinsights.com/beacon.min.js')),
-    page.waitForResponse(r=>r.url().startsWith('https://netscope.org.uk/cdn-cgi/rum')&&r.request().method()==='POST'&&r.request().frame().url()==='https://netscope.org.uk'+path&&r.request().postData()?.includes('timingsV2')===true),
-    page.goto('https://netscope.org.uk'+path)
-   ]);
-   assert.equal(script.status(),200);
-   assert.equal(report.status(),204);
-   console.log(path,'beacon',script.status(),'RUM',report.status());
+   const response=await page.goto('https://netscope.org.uk'+path);
+   assert.doesNotMatch(response.headers()['content-security-policy']??'',/cloudflareinsights/);
+   console.log(path,response.status());
  }
- assert.deepEqual(errors,[]);
+ assert.deepEqual(beacons,[]);
 }finally{await browser.close()}

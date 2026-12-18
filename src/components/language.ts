@@ -1,29 +1,26 @@
 'use client';
-import {useSyncExternalStore} from 'react';
-let dictionary:Record<string,string> | undefined;
-let requestedLanguage='uk';
-const key='netscope-language';
-let language='uk';
-const listeners=new Set<()=>void>();
-function subscribe(listener:()=>void){
-  listeners.add(listener);
-  return ()=>{listeners.delete(listener)};
+import {createContext,createElement,useContext,useSyncExternalStore,type ReactNode} from 'react';
+import dictionaryData from './en.json';
+import {localized} from '@/lib/site';
+const dictionary:Record<string,string>=dictionaryData;
+const Context=createContext('uk');
+export function EnglishLocale({children}:{children:ReactNode}){
+  return createElement(Context.Provider,{value:'en'},children)
 }
-export async function setLanguage(next:'uk'|'en'){
-  requestedLanguage=next;
-  if(next==='en'&&!dictionary){
-    try{ dictionary=(await import('./en.json')).default; }
-    catch{ return; }
-    if(requestedLanguage!==next)return;
-  }
-  language=next;
-  document.documentElement.lang=next;
-
-  try{localStorage.setItem(key,next)}catch{}
-  listeners.forEach(listener=>listener());
+function current(){return typeof location!=='undefined'&&/^\/en(?:\/|$)/.test(location.pathname)?'en':'uk'}
+function subscribe(listener:()=>void){
+  window.addEventListener('popstate',listener);
+  window.addEventListener('ns-language',listener);
+  return ()=>{window.removeEventListener('popstate',listener);window.removeEventListener('ns-language',listener)}
+}
+export function setLanguage(next:'uk'|'en'){
+  const path=localized(location.pathname,next==='en');
+  history.pushState(history.state,'',path+location.search+location.hash);
+  restoreLanguage();
 }
 export function restoreLanguage(){
-  try{if(localStorage.getItem(key)==='en')setLanguage('en')}catch{}
+  document.documentElement.lang=current();
+  window.dispatchEvent(new Event('ns-language'));
 }
 // Next can replace the server-rendered title after the saved locale loads.
 export function syncTitle(title:string){
@@ -33,7 +30,7 @@ export function syncTitle(title:string){
   observer.observe(document.head,{subtree:true,childList:true,characterData:true});
   return ()=>observer.disconnect();
 }
-export const locale=()=>language==='en'?'en-US':'uk-UA';
+export const locale=()=>current()==='en'?'en-US':'uk-UA';
 const identity=<T,>(value:T)=>value;
 let phrases:RegExp;
 const cache=new Map<string,string>();
@@ -57,6 +54,7 @@ export function translate<T>(value:T):T{
   return out as T;
 }
 export function useTranslator(){
-  const lang=useSyncExternalStore(subscribe,()=>language,()=> 'uk');
+  const initial=useContext(Context);
+  const lang=useSyncExternalStore(subscribe,current,()=>initial);
   return lang==='en'?translate:identity;
 }

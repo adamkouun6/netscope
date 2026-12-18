@@ -5,6 +5,15 @@ import {MiB} from './performance';
 export const candidates=ids.filter(id=>id!=='local');
 export const probeMiB=4;
 export const uploadProbeMiB=2;
+export const shortlistLimit=3;
+// Pre-test auto selection: the two lowest-ping nodes get short download and upload probes.
+// Upload matters: some nodes throttle it hard (Hosting.in.ua: 394 down / 18 up on a 430/430 line).
+export const quickShortlist=2;
+export function selectionBudget(eco:boolean,count=candidates.length,quick=false){
+ if(eco)return 0;
+ return Math.min(quick?quickShortlist:shortlistLimit,count)*(probeMiB+uploadProbeMiB);
+}
+export type ProbeUsage={download:number;upload:number};
 export type Candidate={id:NodeId;ms:number|null;mbps:number|null;upMbps?:number|null};
 
 export function rankNodes(rows:Candidate[]){
@@ -28,7 +37,7 @@ export function rankNodes(rows:Candidate[]){
   return [...rows].sort((a,b)=>score(b)-score(a)||(a.ms??Infinity)-(b.ms??Infinity));
 }
 
-export async function probeDownload(id:NodeId,signal:AbortSignal){
+export async function probeDownload(id:NodeId,signal:AbortSignal,usage?:ProbeUsage){
   signal.throwIfAborted();
   const server=endpoints(id);
   if(!server)return null;
@@ -49,7 +58,9 @@ export async function probeDownload(id:NodeId,signal:AbortSignal){
     while(bytes<limit){
       const part=await reader.read();
       if(part.done)return null;
-      bytes+=Math.min(part.value.length,limit-bytes);
+      const received=Math.min(part.value.length,limit-bytes);
+      bytes+=received;
+      if(usage)usage.download+=received;
       if(!warmAt&&bytes>=524288&&bytes<limit){warmAt=performance.now();warmBytes=bytes;}
     }
   }catch{
@@ -64,11 +75,10 @@ export async function probeDownload(id:NodeId,signal:AbortSignal){
   return bytes*.008/Math.max(1,now-start);
 }
 
-export async function probeUpload(id:NodeId,signal:AbortSignal){
+export async function probeUpload(id:NodeId,signal:AbortSignal,limit=uploadProbeMiB*MiB){
   signal.throwIfAborted();
   const server=endpoints(id);
   if(!server)return null;
-  const limit=uploadProbeMiB*MiB;
   const seed=crypto.getRandomValues(new Uint8Array(65536));
   const body=new Blob(Array(Math.ceil(limit/65536)).fill(seed)).slice(0,limit);
   const timeout=AbortSignal.timeout(2200);
@@ -94,7 +104,7 @@ const cities:Partial<Record<NodeId,[number,number]>>={
  kyiv:[50.45,30.52],fra:[50.11,8.68],ams:[52.37,4.9],lon:[51.51,-.13],
  ua_kyiv:[50.45,30.52],ua_lviv:[49.84,24.03],ua_dnipro:[48.46,35.05],ua_odesa:[46.48,30.73]
 };
-export function shortlist(rows:Candidate[],location?:Location|null){
+export function shortlist(rows:Candidate[],location?:Location|null,limit=shortlistLimit){
  // Use geography only as a tie-breaker within 5 ms. Anycast has no fixed location.
  function cost(row:Candidate){
    const city=cities[row.id];
@@ -102,12 +112,10 @@ export function shortlist(rows:Candidate[],location?:Location|null){
    const distance=Math.hypot(city[0]-location.lat,(city[1]-location.lon)*Math.cos(location.lat*Math.PI/180));
    return row.ms!+Math.min(5,distance/4);
  }
- const top=rows.filter(r=>r.ms!==null).sort((a,b)=>cost(a)-cost(b)).slice(0,3);
- const cloud=rows.find(r=>r.id==='cloud'&&r.ms!==null);
- if(cloud&&top.length===3&&!top.some(r=>r.id==='cloud'))top[2]=cloud;
- return top;
+ // No node is favoured: anycast often lands far away (e.g. 45-65 ms vs 13 ms in Kyiv).
+ return rows.filter(r=>r.ms!==null).sort((a,b)=>cost(a)-cost(b)).slice(0,limit);
 }
-export async function selectNode(signal:AbortSignal,ping:Probe,download:Probe=probeDownload,options?:{location?:Location|null;eco?:boolean;upload?:Probe}){
+export async function selectNode(signal:AbortSignal,ping:Probe,download:Probe=probeDownload,options?:{location?:Location|null;eco?:boolean;quick?:boolean;upload?:Probe}){
   const rows=await Promise.all(candidates.map(async(id):Promise<Candidate>=>{
     const samples:number[]=[];
     for(let i=0;i<4;i++){
@@ -119,7 +127,8 @@ export async function selectNode(signal:AbortSignal,ping:Probe,download:Probe=pr
     return {id,ms:samples.length>=2?median(samples):null,mbps:null};
   }));
   // Concurrent transfers would compete for the same connection.
-  for(const row of options?.eco?[]:options?shortlist(rows,options.location):rows){
+  const pool=options?.eco?[]:options?shortlist(rows,options.location,options.quick?quickShortlist:shortlistLimit):rows;
+  for(const row of pool){
     signal.throwIfAborted();
     if(row.ms!==null){
       row.mbps=await download(row.id,signal);

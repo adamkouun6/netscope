@@ -7,6 +7,10 @@ import maxmind, { type AsnResponse, type CityResponse, type Reader, type Respons
 import type { Identity, IpProfile } from '@/lib/contracts';
 import { cached, canonicalIp, clientIp, extractRequestHeaders, nodeName, observed, publicIp, saveCache, upstream } from './base';
 import { evaluatePrivacy, isTorExitNode } from './security';
+import { asnInfo, asnTags, dropFor, ipinfoPath, torExit } from '../../../services/intel/data.mjs';
+import type { IpIntel } from '@/lib/contracts';
+
+type IpinfoLite = { asn?: string; as_name?: string; as_domain?: string; country_code?: string; country?: string };
 
 type ProviderResponse = { isp?: string };
 type NetworkResponse = {
@@ -144,13 +148,14 @@ export async function lookupIpProfile(ip: string | null, detectedVia: 'direct' |
     };
   }
 
-  const [city, asn, isp, classification, ptr, torFlag] = await Promise.all([
+  const [city, asn, isp, classification, ptr, torFlag, lite] = await Promise.all([
     database<CityResponse>(localDb('CITY'), ip),
     asnFor(ip),
     database<ProviderResponse>(process.env.GEOIP_ISP_DB, ip),
     database<NetworkResponse>(process.env.GEOIP_NETWORK_DB, ip),
     new Resolver({ timeout: 900, tries: 1 }).reverse(ip).then((names) => names[0] || null).catch(() => null),
     isTorExitNode(ip),
+    database<IpinfoLite>(ipinfoPath() ?? undefined, ip),
   ]);
 
   // If local MMDB databases are missing or incomplete, enrich via cached HTTPS fallback
@@ -169,23 +174,32 @@ export async function lookupIpProfile(ip: string | null, detectedVia: 'direct' |
   const currency = online?.currency?.code ? `${online.currency.code}${online.currency.symbol ? ` (${online.currency.symbol})` : ''}` : null;
   const callingCode = online?.calling_code ? `+${online.calling_code.replace(/^\+/, '')}` : null;
   const radiusKm = city?.location?.accuracy_radius ?? null;
-  const asnNumber = asn?.autonomous_system_number ?? online?.connection?.asn ?? null;
-  const organization = asn?.autonomous_system_organization ?? online?.connection?.org ?? null;
+  const liteAsn = /^AS(\d{1,10})$/.exec(lite?.asn ?? '')?.[1];
+  const asnNumber = asn?.autonomous_system_number ?? (liteAsn ? Number(liteAsn) : null) ?? online?.connection?.asn ?? null;
+  const organization = asn?.autonomous_system_organization ?? lite?.as_name ?? online?.connection?.org ?? null;
   const ispName = isp?.isp ?? online?.connection?.isp ?? null;
-  const domain = online?.connection?.domain ?? null;
+  const domain = online?.connection?.domain ?? lite?.as_domain ?? null;
+  const intel = localIntel(ip, asnNumber, lite);
+  const tags = intel?.tags ?? [];
 
   const privacy = evaluatePrivacy({
     isTor: torFlag || Boolean(classification?.is_tor_exit_node),
-    mmdbVpn: classification?.is_anonymous_vpn,
+    mmdbVpn: classification?.is_anonymous_vpn || tags.includes('vpn'),
     mmdbProxy: Boolean(classification?.is_public_proxy || classification?.is_residential_proxy),
-    mmdbHosting: classification?.is_hosting_provider,
+    mmdbHosting: classification?.is_hosting_provider || tags.includes('vpsh') || tags.includes('cdn'),
     organization,
     isp: ispName,
     ptr,
     ip,
   });
 
+  if (intel?.drop) {
+    privacy.reasons.push(`Мережа ${intel.drop.cidr} у списку Spamhaus DROP${intel.drop.sblid ? ` (${intel.drop.sblid})` : ''}`);
+    privacy.riskLevel = 'high';
+  }
+
   const flags = [
+    intel?.drop && 'Spamhaus DROP',
     privacy.isTor && 'Tor',
     privacy.isVpn && 'VPN',
     privacy.isProxy && 'Proxy',
@@ -194,6 +208,7 @@ export async function lookupIpProfile(ip: string | null, detectedVia: 'direct' |
 
   const geoSources = [
     (city && !process.env.GEOIP_CITY_DB || asn && !process.env.GEOIP_ASN_DB) ? 'DB-IP' : (city || asn) ? 'Локальна MMDB' : null,
+    lite ? 'IPinfo Lite' : null,
     online ? 'ipwho.is' : null,
   ].filter(Boolean);
 
@@ -223,6 +238,7 @@ export async function lookupIpProfile(ip: string | null, detectedVia: 'direct' |
     networkType: flags.join(' · ') || null,
     privacy,
     geoSource: geoSources.join(' + ') || null,
+    ...(intel ? { intel } : {}),
     observedAt: observed(),
     node: nodeName(),
   };
@@ -246,5 +262,26 @@ export async function identity(request: Request): Promise<Identity> {
     ...profile,
     probes: { v4: optionalHttps(process.env.IPV4_PROBE_URL), v6: optionalHttps(process.env.IPV6_PROBE_URL) },
     requestHeaders: extractRequestHeaders(request),
+  };
+}
+
+function localIntel(ip: string, asnNumber: number | null, lite: IpinfoLite | null): IpIntel | undefined {
+  const bgp = asnNumber ? asnInfo(asnNumber) : null;
+  const tags: string[] = asnNumber ? asnTags(asnNumber) : [];
+  const drop = dropFor(ip);
+  const tor = torExit(ip);
+  const sources: IpIntel['sources'] = [];
+  if (lite) sources.push('ipinfo');
+  if (bgp || tags.length) sources.push('bgp.tools');
+  if (drop !== undefined) sources.push('spamhaus');
+  if (tor !== null) sources.push('tor');
+  if (!sources.length) return undefined;
+  return {
+    asName: bgp?.name || lite?.as_name || null,
+    asDomain: lite?.as_domain || null,
+    asClass: bgp?.class && bgp.class !== 'Unknown' ? bgp.class : null,
+    tags,
+    drop: drop ?? null,
+    sources,
   };
 }

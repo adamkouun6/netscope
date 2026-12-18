@@ -24,9 +24,9 @@ try{
  console.log(await chosen.innerText());
  await page.getByText('Порівняння вузлів',{exact:true}).click();
  console.log(await page.locator('.speed-hero ol').innerText());
- await page.getByRole('button',{name:/Швидкий · 4/}).click();
+ await page.getByRole('button',{name:/Економний · 3/}).click();
  await page.locator('.meter-apply').click();
- await page.getByRole('button',{name:'Запустити тест'}).click();
+ await page.getByRole('button',{name:'Почати тест швидкості'}).click();
  await page.getByRole('button',{name:'Повторити тест'}).waitFor({timeout:32000});
  console.log(await page.locator('.meter-end').innerText());
  assert.deepEqual(errors,[]);

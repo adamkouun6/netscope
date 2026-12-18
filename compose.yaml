@@ -6,7 +6,7 @@ x-app-image: &app-image
       NEXT_PUBLIC_NODE_DNIPRO: ${NEXT_PUBLIC_NODE_DNIPRO:-}
       NEXT_PUBLIC_NODE_LVIV: ${NEXT_PUBLIC_NODE_LVIV:-}
       NEXT_PUBLIC_NODE_ODESA: ${NEXT_PUBLIC_NODE_ODESA:-}
-  image: netscope:3.0
+  image: netscope:3.2
   restart: unless-stopped
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
@@ -22,6 +22,7 @@ services:
       - "${HTTPS_PORT:-8443}:443"
     volumes:
       - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - blocklists:/srv/blocklists:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
@@ -55,6 +56,9 @@ services:
       AUTO_PUBLIC_IP: ${AUTO_PUBLIC_IP:-0}
       GEOIP_ONLINE_FALLBACK: ${GEOIP_ONLINE_FALLBACK:-0}
       GEOIP_DATA_DIR: /data
+      INTEL_DIR: /intel
+      BLOCKLIST_DIR: /blocklists
+      INTERNETDB: ${INTERNETDB:-1}
       DIAGNOSTIC_HOSTS: ${DIAGNOSTIC_HOSTS:-}
       IPV4_PROBE_URL: ${IPV4_PROBE_URL:-}
       IPV6_PROBE_URL: ${IPV6_PROBE_URL:-}
@@ -64,6 +68,8 @@ services:
     volumes:
       - ./data:/data:ro
       - analytics-data:/app/public/analytics:ro
+      - intel-data:/intel:ro
+      - blocklists:/blocklists:ro
     depends_on:
       cache: { condition: service_healthy }
     healthcheck:
@@ -82,6 +88,27 @@ services:
     volumes:
       - analytics-data:/app/public/analytics
       - analytics-backups:/backups
+    networks: [web-egress]
+
+  intel-sync:
+    build:
+      context: .
+      target: intel
+    image: netscope-intel:1.0
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    environment:
+      INTEL_DIR: /intel
+      IPINFO_LITE_TOKEN: ${IPINFO_LITE_TOKEN:-}
+      OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
+      BLOCKLIST_DIR: /blocklists
+      BLOCKLIST_KEY: /keys/blocklist.pem
+    volumes:
+      - intel-data:/intel
+      - blocklists:/blocklists
+      - blocklist-key:/keys:ro
     networks: [web-egress]
 
   probe:
@@ -147,6 +174,10 @@ networks:
   dns-ingress:
 
 volumes:
+  intel-data:
+  blocklists:
+  # Signing key for the app's blocklists. Never delete: installed apps trust this key.
+  blocklist-key:
   analytics-data:
   analytics-backups:
   caddy-data:

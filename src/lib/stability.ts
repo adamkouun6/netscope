@@ -1,7 +1,14 @@
 import { median } from './contracts';
 
-export type Point = { at: number; ms: number | null };
+export type Point = { at: number; ms: number | null; down?:number|null; up?:number|null };
 export const interval = 5000;
+export function variations(points:Point[]){
+  return points.map((p,i)=>{
+    const prev=points[i-1];
+    return p.ms!==null && prev?.ms!=null && p.at-prev.at<interval*1.6
+      ? Math.abs(p.ms-prev.ms) : null;
+  });
+}
 export function stats(points: Point[]) {
   const values = points.flatMap(p => p.ms === null ? [] : [p.ms]).sort((a,b) => a-b);
   const failures = points.length - values.length;

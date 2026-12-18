@@ -77,7 +77,11 @@ export function ServiceCheck({data,version,onMap}:{onMap:(name:string)=>void;dat
  return <section className="service-check">
    <OutageTiles report={data} signals={fresh} geo={geo} pending={pending} selected={selected} onSelect={n=>{
      select(n);
-     requestAnimationFrame(()=>document.getElementById('outage-detail')?.scrollIntoView({behavior:'smooth',block:'start'}));
+     requestAnimationFrame(()=>{
+       const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+       document.getElementById('outage-detail')?.scrollIntoView({behavior:reduce?'instant':'smooth',block:'start'});
+       document.getElementById('outage-detail-heading')?.focus({preventScroll:true});
+     });
    }}/>
    <details className="dns-check"><summary>{en?'Check a domain (DNS)':'Перевірити домен (DNS)'}</summary>
    <form onSubmit={check}>
@@ -88,7 +92,12 @@ export function ServiceCheck({data,version,onMap}:{onMap:(name:string)=>void;dat
    <p className="muted">{en?'DNS resolution does not confirm site availability. Reports alone cannot confirm an outage.':'Адреса в DNS не гарантує доступності сайту. Скарги самі по собі не підтверджують аварію.'}</p>
    </details>
    <div className="signal-detail" id="outage-detail">
-     <TileDetail tile={tileData(selected,data,fresh)} onMap={()=>onMap(selected)}/>
+     <TileDetail tile={tileData(selected,data,fresh)} onMap={()=>onMap(selected)} onBack={()=>{
+       const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+       const tile=document.querySelector<HTMLButtonElement>('.service-list button[aria-pressed="true"]');
+       tile?.scrollIntoView({behavior:reduce?'instant':'smooth',block:'center'});
+       tile?.focus({preventScroll:true});
+     }}/>
      {site&&<>
      <small role="status">{stale?(en?'Updates unavailable':'Оновлення недоступне'):geo?.phase==='quota'?(en?'Checks paused':'Перевірки призупинено'):!geo||checking?(en?'Updating…':'Оновлюємо…'):geo.phase!=='ready'?(en?'Some checks unavailable':'Частина перевірок недоступна'):(en?'Website checks every 16 minutes':'Перевірки сайтів кожні 16 хвилин')}</small>
      <div className="tele-row"><h3>{selected} · {site.host}</h3>

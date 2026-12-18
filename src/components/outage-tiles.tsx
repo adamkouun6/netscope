@@ -76,13 +76,13 @@ export function OutageTiles({report,signals,geo,pending=false,selected,onSelect}
  </div>;
 }
 
-export function TileDetail({tile,onMap}:{tile:ServiceTile;onMap:()=>void}){
+export function TileDetail({tile,onMap,onBack}:{tile:ServiceTile;onMap:()=>void;onBack?:()=>void}){
  const tr=useTranslator(),en=tr===translate;
  const {name,source,at,points,count,official,today}=tile;
  const events=official?(en?'New incidents':'Нові інциденти'):(en?'Reports':'Скарги');
  return <div className="tile-summary" data-tone={tone(tile)}>
-   <div className="tele-row"><div className="brand-row"><img alt="" width="32" height="32" src={'/brands/'+brands[name]+'.png'}/><h3>{tr(name)}</h3></div>
-    <button className="button" onClick={onMap}>{hasWorldFeed(name)?(en?'World map':'Карта світу'):(en?'City reports':'Скарги з міст')}</button></div>
+   <div className="tele-row"><div className="brand-row"><img alt="" width="32" height="32" src={'/brands/'+brands[name]+'.png'}/><h2 id="outage-detail-heading" tabIndex={-1}>{tr(name)}</h2></div>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{onBack&&<button type="button" className="button subtle" onClick={onBack}>↑ {en?'Services':'До сервісів'}</button>}<button type="button" className="button" onClick={onMap}>{hasWorldFeed(name)?(en?'World map':'Карта світу'):(en?'City reports':'Скарги з міст')}</button></div></div>
    <p>{events} · {today?(en?'Today':'Сьогодні'):'24 '+(en?'h':'год')} · <strong>{count??'—'}</strong> {official&&' · '+label(tile,en)}</p>
    {points?.length?<><Spark values={points}/><div className="board-axis"><span>{today?'00:00':en?'24h ago':'24 год тому'}</span><span>{en?'Peak':'Максимум'} · {Math.max(...points)}</span><span>{en?'Latest':'Останній інтервал'} · {points.at(-1)}</span></div></>:null}
    {source&&at&&<small>{en&&source==='Збій'?'Zbiy':source} · {displayDate(new Date(at).toISOString())}</small>}

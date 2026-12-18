@@ -3,6 +3,23 @@ import assert from 'node:assert/strict';
 import {idleStats,chunkSize,MiB,modes,loadedGrade,score} from '../src/lib/performance';
 import {summarize} from '../src/lib/server/speed-community';
 import type {SpeedResult} from '../src/lib/contracts';
+import {runSpeed} from '../src/lib/client';
+
+test('fast Cloudflare downloads split the budget into bounded requests',async t=>{
+ const sizes:number[]=[];
+ t.mock.method(globalThis,'fetch',async (url:string)=>{
+   const bytes=Number(new URL(url).searchParams.get('bytes'));
+   if(bytes)sizes.push(bytes);
+   return new Response(new Uint8Array(bytes));
+ });
+ const controller=new AbortController();
+ const end=new Error('download finished');
+ await assert.rejects(runSpeed(progress=>{
+   if(progress.stage===2)throw end;
+ },controller.signal,'adaptive','cloud',1,64,undefined,3),end);
+ assert.equal(sizes.reduce((a,b)=>a+b,0),32*MiB);
+ assert.ok(Math.max(...sizes)<=8*MiB);
+});
 
 test('idle samples preserve outages and break jitter pairs',()=>{
  assert.deepEqual(idleStats([10,12,null,100,104,107]),{attempts:6,responses:5,idle:100,jitter:3});

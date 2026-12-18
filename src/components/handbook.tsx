@@ -1,4 +1,6 @@
 'use client';
+import {alternates,localized} from '@/lib/site';
+
 import {useEffect,useState} from 'react';
 import {Activity,ArrowUpRight,BookOpen,Globe2,Radio,Gauge,ShieldCheck,Route,Mail,ChartColumn} from 'lucide-react';
 import {restoreLanguage,setLanguage,syncTitle,translate,useTranslator} from './language';
@@ -54,12 +56,21 @@ export function Handbook({about=false}:{about?:boolean}){
   const title=about?aboutTitle:guide;
   const topics=chapters(en);
   const [speed,setSpeed]=useState(100);
-  useEffect(restoreLanguage,[]);
+  useEffect(()=>{
+    restoreLanguage();
+    window.addEventListener('popstate',restoreLanguage);
+    return ()=>window.removeEventListener('popstate',restoreLanguage);
+  },[]);
+  useEffect(()=>{
+    const {canonical}=alternates(about?'/about':'/guide',en);
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href',canonical);
+    document.querySelector('meta[property="og:url"]')?.setAttribute('content',canonical);
+  },[about,en]);
   useEffect(()=>syncTitle(title+' · NetScope'),[title]);
   return <div className="reader">
-    <header><a className="brand" href="/"><span className="brand-icon"><Activity size={22}/></span>NetScope</a>
-      <a href={about?'/guide':'/about'}>{about?guide:aboutTitle}</a>
-      <button className="button" onClick={()=>setLanguage(en?'uk':'en')}>{en?'UA':'EN'}</button>
+    <header><a className="brand" href={localized('/',en)}><span className="brand-icon"><Activity size={22}/></span>NetScope</a>
+      <a href={localized(about?'/guide':'/about',en)}>{about?guide:aboutTitle}</a>
+      <a className="button" href={localized(about?'/about':'/guide',!en)} lang={en?'uk':'en'}>{en?'UA':'EN'}</a>
     </header>
     <main id="start">
       <h1>{title}</h1>
@@ -72,7 +83,10 @@ export function Handbook({about=false}:{about?:boolean}){
         <h2>{t('Що вдосконалюємо','What we’re improving')}</h2>
         <p>{t('Розвиваємо NetScope так швидко, як можемо. Уточнюємо методику вимірювань, спрощуємо інтерфейс на телефоні й додаємо пояснення до результатів. Наприклад, тепер видно, скільки баз репутації відповіли на запит і скільки були недоступні.','We’re developing NetScope as quickly as we can. We refine measurements, simplify the mobile interface and explain results. For example, you can now see how many reputation lists responded and how many were unavailable.')}</p>
         <p>{t('Один тест показує стан конкретного з’єднання в конкретний момент. У посібнику пояснюємо, що варто перевірити ще, перш ніж робити висновки.','A single test describes one connection at one moment. Our guide explains what else to check before drawing conclusions.')}</p>
-        <a className="button primary" href="/guide"><BookOpen size={18}/>{guide}</a>
+        <h2>{t('Що змінилося','Release notes')}</h2>
+        <p>{t('3.2 · Англійські адреси, окремий облік проб сервера та пояснення результатів. 3.1 · Оновлена головна, експрес-тест і звіти без IP за замовчуванням. 3.0 · Адаптивний вибір потоків.','3.2 · English URLs, separate probe usage and result explanations. 3.1 · New home, quick test and reports with IP hidden by default. 3.0 · Adaptive streams.')}</p>
+        <p><a href={localized('/privacy',en)+'#contact'}>{t('Зв’язатися з автором','Contact the developer')}</a></p>
+        <a className="button primary" href={localized('/guide',en)}><BookOpen size={18}/>{guide}</a>
       </article>:<>
         <p className="intro">{t('Виберіть тему, прочитайте приклад і перейдіть до перевірки. Якщо відео зависає за високої швидкості, почніть із пінгу та джитера.','Choose a topic, read the example and try the tool. If video freezes despite high speeds, start with ping and jitter.')}</p>
         <nav aria-label={guide}>{topics.map(({id,name,icon:Icon})=><a key={id} href={'#'+id}><Icon size={19}/>{name}</a>)}</nav>
@@ -85,12 +99,12 @@ export function Handbook({about=false}:{about?:boolean}){
             <input id="mbps" type="range" min="10" max="1000" step="10" value={speed} onChange={e=>setSpeed(Number(e.target.value))}/>
             <small>{t('Теоретична межа. Реальна швидкість залежить також від сервера й умов з’єднання.','Theoretical limit. Actual rates also depend on the server and connection conditions.')}</small>
           </div>}
-          {method&&<details><summary>{t('Як NetScope 3.0 рахує результат','How NetScope 3.0 calculates the result')}</summary><p>{method}</p></details>}
+          {method&&<details><summary>{t('Як NetScope 3.2 рахує результат','How NetScope 3.2 calculates the result')}</summary><p>{method}</p></details>}
           <aside><strong>{t('Що спробувати','Try this')}</strong> {tip}</aside>
-          <div className="reader-links"><a href={path}>{action} <ArrowUpRight size={16}/></a><a href="#start">{t('До змісту ↑','Contents ↑')}</a></div>
+          <div className="reader-links"><a href={localized(path,en)}>{action} <ArrowUpRight size={16}/></a><a href="#start">{t('До змісту ↑','Contents ↑')}</a></div>
         </article>)}
       </>}
     </main>
-    <footer><a href="/">← NetScope</a><a href={about?'/guide':'/about'}>{about?guide:aboutTitle}</a><a href={en?'/privacy?lang=en':'/privacy'}>{t('Приватність','Privacy')}</a></footer>
+    <footer><a href={localized('/',en)}>← NetScope</a><a href={localized(about?'/guide':'/about',en)}>{about?guide:aboutTitle}</a><a href={en?'/en/privacy':'/privacy'}>{t('Приватність','Privacy')}</a></footer>
   </div>;
 }

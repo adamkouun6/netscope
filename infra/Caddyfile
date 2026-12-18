@@ -9,11 +9,32 @@
   }
 }
 {$SITE_ADDRESS} {
+  # www.<domain> -> <domain>, keeps path and query (no-op for other hosts)
+  @www header_regexp www Host ^www\.(.+)$
+  redir @www https://{re.www.1}{uri} 308
   @secure protocol https
-  header @secure Strict-Transport-Security "max-age=2592000"
+  header @secure Strict-Transport-Security "max-age=15552000"
   header {
     -X-Powered-By
     -X-NetDiag-Client-IP
+  }
+  # Signed blocklists for the Android app, written by intel-sync into a read-only volume.
+  handle_path /blocklists/v1/* {
+    root * /srv/blocklists/v1
+    # immutable only for files that exist: a 404 must not be cached for a year
+    @versioned {
+      path_regexp \.(bin|txt)\.gz$|^/signing-key-[0-9a-f]+\.pem$
+      file
+    }
+    header @versioned Cache-Control "public, max-age=31536000, immutable"
+    @current not path_regexp \.(bin|txt)\.gz$|^/signing-key-[0-9a-f]+\.pem$
+    header @current Cache-Control "public, max-age=900"
+    header X-Content-Type-Options nosniff
+    @gz path *.gz
+    header @gz Content-Type application/gzip
+    @text path *.txt *.pem *.mjs
+    header @text Content-Type "text/plain; charset=utf-8"
+    file_server
   }
   @lab path /api/local-lab /api/local-lab/* /api/speed-session /api/download /api/upload
   respond @lab 404

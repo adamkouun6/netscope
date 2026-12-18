@@ -1,4 +1,6 @@
 import {useEffect,useRef} from 'react';
+import world from '@/lib/world.json';
+import centers from '@/lib/centers.json';
 
 // Simplified coastlines for the decorative point cloud.
 const geo=[
@@ -27,25 +29,69 @@ function getDots(){
  return list;
 }
 
-export function HomeGlobe({lat,lon,label}:{lat?:number|null;lon?:number|null;label?:string|null}){
+// Convert the atlas polygons back to longitude and latitude. Small island
+// markers use SVG arcs instead of boundaries and keep the city pin alone.
+function countryRings(code:string){
+ const path=world.find(country=>country.id===code)?.d;
+ if(!path||path.includes('a'))return [];
+ return path.split('Z').filter(Boolean).map(ring=>ring.slice(1).split('L').map(point=>{
+   const [x,y]=point.split(' ').map(Number);
+   return [x*.36-180,86-y/3.5] as const;
+ }));
+}
+
+type GlobeProps={lat?:number|null;lon?:number|null;label?:string|null;countryCode?:string|null};
+export function HomeGlobe({lat:cityLat,lon:cityLon,label,countryCode}:GlobeProps){
  const canvas=useRef<HTMLCanvasElement>(null);
+ const entered=useRef<number|null>(null);
+ const focusAt=useRef<number|null>(null);
  useEffect(()=>{
  const el=canvas.current!,c=el.getContext('2d')!;
  if(!c)return;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
- const located=lat!=null&&lon!=null&&Math.abs(lat)<=90&&Math.abs(lon)<=180;
+ const code=countryCode?.toUpperCase()??'';
+ const center=Object.hasOwn(centers,code)?centers[code as keyof typeof centers]:undefined;
+ const city=cityLat!=null&&cityLon!=null&&Math.abs(cityLat)<=90&&Math.abs(cityLon)<=180;
+ const lat=city?cityLat:center?.[0],lon=city?cityLon:center?.[1];
+ const located=lat!=null&&lon!=null;
+ const rings=located?countryRings(code):[];
+ // Measure the country in the final orthographic view, including the city pin.
+ let left=0,right=0,top=0,bottom=0;
+ for(const ring of rings)for(const [lng,latitude] of ring){
+   const a=(lng-lon!)*rad,b=latitude*rad,p=lat!*rad;
+   const k=Math.cos(b)*Math.cos(a);
+   if(Math.sin(b)*Math.sin(p)+k*Math.cos(p)<=0)continue;
+   const u=Math.cos(b)*Math.sin(a),v=k*Math.sin(p)-Math.sin(b)*Math.cos(p);
+   left=Math.min(left,u);right=Math.max(right,u);
+   top=Math.min(top,v);bottom=Math.max(bottom,v);
+ }
+ const start=entered.current??=performance.now();
+ if(located)focusAt.current??=Math.max(start+600,performance.now()+160);
+ const zoomStart=focusAt.current??Infinity;
  let raf=0,last=-100,active=true;
+
 function draw(now:number){
- if(!active)return;
- if(!motion.matches)raf=requestAnimationFrame(draw);
- if(now-last<38)return;
+ if(!active||document.hidden)return;
+ const moving=located&&!motion.matches&&now<zoomStart+840;
+ if(moving){
+   raf=requestAnimationFrame(draw);
+   if(now-last<30)return;
+ }
  last=now;
  const w=el.clientWidth,h=el.clientHeight,d=Math.min(devicePixelRatio,2);
  if(!w||!h)return;
  if(el.width!==Math.round(w*d)||el.height!==Math.round(h*d)){el.width=Math.round(w*d);el.height=Math.round(h*d)}
  c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
- const t=motion.matches?0:now/1000,r=Math.min(h*.425,w*.424),x=w*.51,y=h*.51,day=document.documentElement.dataset.theme!=='black';
- const mid=((located?lon!:24)+10*Math.sin(t*.22))*rad,tilt=(located?Math.max(-68,Math.min(68,lat!-12)):35)*rad;
+ const progress=!located?0:motion.matches?1:Math.max(0,Math.min(1,(now-zoomStart)/840));
+ const focus=progress*progress*(3-2*progress);
+ const t=motion.matches?0:(now-start)/1000,day=document.documentElement.dataset.theme!=='black';
+ const base=Math.min(h*.425,w*.424);
+ const target=rings.length?Math.min(w*.82/(right-left),h*.86/(bottom-top),base*36):base*8;
+ const r=base*Math.pow(Math.max(1.05,target/base),focus);
+ const x=w*.51-r*focus*(left+right)/2,y=h*.51-r*focus*(top+bottom)/2;
+ const mid=((located?lon!:24)+10*Math.sin(t*.22)*(1-focus))*rad;
+ const initialTilt=located?Math.max(-68,Math.min(68,lat!-12)):35;
+ const tilt=(initialTilt+((lat??initialTilt)-initialTilt)*focus)*rad;
  const blue=day?'#008b4b':'#51ef96',mint=day?'#006b44':'#b5ff80';
  function project(lon:number,lat:number){
  const a=lon*rad-mid,b=lat*rad,k=Math.cos(b)*Math.cos(a);
@@ -54,16 +100,7 @@ function draw(now:number){
  function circle(px:number,py:number,s:number,fill:string|CanvasGradient|null,border?:string){
  c.beginPath();c.arc(px,py,s,0,pi*2);if(fill){c.fillStyle=fill;c.fill()}if(border){c.strokeStyle=border;c.stroke()}
  }
- const halo=c.createRadialGradient(x,y,r*.7,x,y,r*1.45);
- halo.addColorStop(0,'#418aff00');halo.addColorStop(.38,day?'#21cd7537':'#0fde733f');halo.addColorStop(1,'#246afa00');
- circle(x,y,r*1.45,halo);
  c.lineWidth=.8;
- for(let j=0;j<18;j++){
- c.beginPath();
- for(let i=0;i<=w;i+=3)c.lineTo(i,y+r*(.29+.16*Math.sin(i/w*12+t*.6+j*.1)+.19*Math.sin(i/w*8-t*.4-j*.06)+.009*j));
- c.strokeStyle=blue+'28';c.stroke();
- }
- for(const k of [1.1,1.19])circle(x,y,r*k,null,blue+'28');
  const sphere=c.createRadialGradient(x-r*.36,y-r*.52,0,x,y,r);
  sphere.addColorStop(0,day?'#f9fffb':'#126239');sphere.addColorStop(.86,day?'#caf5dc':'#032418');sphere.addColorStop(1,day?'#88dfa9':'#08663b');
  circle(x,y,r,sphere,blue+'bb');
@@ -81,39 +118,55 @@ function draw(now:number){
  c.fillStyle=day?'#079657':'#67fa9c';c.beginPath();
  for(const dot of getDots()){
  const [a,b,z]=project(...dot);if(z<.04)continue;
- const size=r*.0089*Math.sqrt(z);
+ const size=Math.min(2.6,r*.0089/(1+1.6*focus))*Math.sqrt(z);
+ if(a < -size||a>w+size||b < -size||b>h+size)continue;
  c.moveTo(a+size,b);c.arc(a,b,size,0,pi*2);
  }
  c.fill();
  if(!located)return;
+
+ if(focus>0){
+   c.globalAlpha=focus;
+   c.fillStyle=blue+'35';c.strokeStyle=blue;c.lineWidth=1.5;
+   for(const ring of rings){
+     const points=ring.map(([lng,latitude])=>project(lng,latitude));
+     if(points.some(([, ,z])=>z<=0))continue;
+     c.beginPath();
+     for(const [a,b] of points)c.lineTo(a,b);
+     c.closePath();c.fill();c.stroke();
+   }
+ }
  const [kx,ky]=project(lon!,lat!);
  // Illustrative arcs only. No routing data is collected.
- [[-.1,51.5],[-17,15],[77,28],[55,25],[18,-33],[-22,65],[92,55]].forEach(([lon,lat],i)=>{
+ c.globalAlpha=1-focus;
+ if(focus<1)[[-.1,51.5],[-17,15],[77,28],[55,25],[18,-33],[-22,65],[92,55]].forEach(([lon,lat],i)=>{
  const [bx,by,z]=project(lon,lat);if(z<=0||Math.hypot(kx-bx,ky-by)<25)return;
  const cx=(kx+bx)/2+(bx<kx?-1:1)*r*.19,cy=Math.max(8,Math.min(ky,by)-r*(.19+.034*i));
  c.strokeStyle=day?'#009d59b0':'#b2ffd7bd';c.lineWidth=1.1;
  c.beginPath();c.moveTo(kx,ky);c.quadraticCurveTo(cx,cy,bx,by);c.stroke();
  circle(bx,by,2.5,blue);
  const f=(t/(2.1+i*.18)+i*.27)%1,u=1-f;
- c.shadowColor=blue;c.shadowBlur=7;circle(u*u*kx+2*f*u*cx+f*f*bx,u*u*ky+2*f*u*cy+f*f*by,2.3,day?'#006237':'#eaffff');c.shadowBlur=0;
+ circle(u*u*kx+2*f*u*cx+f*f*bx,u*u*ky+2*f*u*cy+f*f*by,2.3,day?'#006237':'#eaffff');
  });
- const wave=t*.66%1;c.globalAlpha=1-wave;circle(kx,ky,8+wave*16,null,mint);c.globalAlpha=1;
+ c.globalAlpha=1;
  circle(kx,ky,9,mint+'48');circle(kx,ky,5,mint,day?'#fff':'#ddffff');
- if(!label)return;
- const text=label.length>18?label.slice(0,16)+'…':label;
- c.font='600 12px Segoe UI,sans-serif';const width=c.measureText(text).width+20;
- c.fillStyle=day?'#083e2a':'#f1faff';c.beginPath();c.roundRect(kx-width/2,ky-37,width,23,9);c.fill();
- c.font='600 12px Segoe UI, sans-serif';c.textAlign='center';c.fillStyle=day?'#fff':'#13294b';c.fillText(text,kx,ky-21);
+ if(!label||!city)return;
+ c.font='600 12px Segoe UI,sans-serif';
+ const width=Math.min(w-16,c.measureText(label).width+20);
+ const tx=Math.max(width/2+8,Math.min(w-width/2-8,kx)),ty=ky<43?ky+14:ky-37;
+ c.fillStyle=day?'#083e2a':'#f1faff';c.beginPath();c.roundRect(tx-width/2,ty,width,23,9);c.fill();
+ c.textAlign='center';c.fillStyle=day?'#fff':'#13294b';c.fillText(label,tx,ty+16,width-20);
 }
 function redraw(){last=-100;cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)}
+document.addEventListener("visibilitychange",redraw);
 const resize=new ResizeObserver(redraw);resize.observe(el);
 const view=new IntersectionObserver(([e])=>{active=e.isIntersecting;redraw()});view.observe(el);
 motion.addEventListener('change',redraw);
 
  const theme=new MutationObserver(redraw);
  theme.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
- return ()=>{resize.disconnect();view.disconnect();theme.disconnect();motion.removeEventListener('change',redraw);cancelAnimationFrame(raf)};
- },[lat,lon,label]);
+ return ()=>{document.removeEventListener("visibilitychange",redraw);resize.disconnect();view.disconnect();theme.disconnect();motion.removeEventListener('change',redraw);cancelAnimationFrame(raf)};
+ },[cityLat,cityLon,label,countryCode]);
  return <canvas ref={canvas} className="world" aria-hidden="true"/>;
 }
 export default HomeGlobe;

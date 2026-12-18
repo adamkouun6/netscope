@@ -2,8 +2,8 @@
 
 import {useTranslator,locale} from './language';
 import type {CalculatorId} from './topics';
-import { useState } from 'react';
-import { Calculator, Cpu, Network, Search } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { Calculator, Check, Copy, Cpu, Network, Search } from 'lucide-react';
 import type { MacLookupResult } from '@/lib/contracts';
 import { api, userMessage } from '@/lib/client';
 import { calculateIpv4Subnet } from '@/lib/subnet';
@@ -41,6 +41,30 @@ export default function CalcPanel({ initialIp,section }: { section?:CalculatorId
   const [macError, setMacError] = useState('');
   const [macResult, setMacResult] = useState<MacLookupResult | null>(null);
   const [portFilter, setPortFilter] = useState('');
+  const [binCopied, setBinCopied] = useState(false);
+
+  async function copyBinary(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setBinCopied(true);
+      setTimeout(() => setBinCopied(false), 1800);
+    } catch { /* ignore */ }
+  }
+
+  const heroTitle = section === 'subnet'
+    ? 'Калькулятор підмереж IPv4 і CIDR'
+    : section === 'mac'
+      ? 'Виробник пристрою за MAC-адресою'
+      : section === 'reference'
+        ? 'Довідник мережевих портів'
+        : 'Мережеві калькулятори та довідник';
+  const heroSubtitle = section === 'subnet'
+    ? 'Введіть IPv4-адресу та префікс (наприклад, 192.168.1.10/24), щоб отримати маску, адресу мережі, діапазон хостів і двійковий запис.'
+    : section === 'mac'
+      ? 'Дізнайтеся, кому зареєстровано префікс MAC-адреси (OUI), та чому для випадкової адреси виробник може не визначитися.'
+      : section === 'reference'
+        ? 'Знайдіть призначення порту за номером або назвою служби. Порівняйте протоколи TCP і UDP.'
+        : 'Розрахунок підмереж IPv4/CIDR, конвертація IP, визначення виробника за MAC-адресою та таблиця портів.';
 
   const subnet = calculateIpv4Subnet(ipInput, ipInput.includes('/') ? undefined : cidr);
 
@@ -67,14 +91,14 @@ export default function CalcPanel({ initialIp,section }: { section?:CalculatorId
   return <>
     <div className="hero">
       <div>
-        <h1>{tr("Мережеві калькулятори та довідник")}</h1>
-        <p>{tr("Розрахунок підмереж IPv4/CIDR, конвертація IP, визначення виробника за MAC-адресою та таблиця портів.")}</p>
+        <h1>{tr(heroTitle)}</h1>
+        <p>{tr(heroSubtitle)}</p>
       </div>
     </div>
 
     <div className="stack-grid">
       {(!section||section==='subnet')&&<Card className="detail-card">
-        <div className="card-title"><IconBox icon={Calculator} /><h2>{tr("Калькулятор підмереж IPv4 / CIDR та конвертер IP")}</h2></div>
+        <div className="card-title"><IconBox icon={Calculator} /><h2>{tr(section==='subnet'?'Параметри підмережі та конвертер IP':'Калькулятор підмереж IPv4 / CIDR та конвертер IP')}</h2></div>
         <div className="tool-form">
           <label>
             {tr("IPv4-адреса (або IP/CIDR)")}
@@ -108,7 +132,7 @@ export default function CalcPanel({ initialIp,section }: { section?:CalculatorId
               <div><dt>{tr("Клас / Тип діапазону")}</dt><dd>{tr("Клас")} {tr(subnet.ipClass)} · {tr(subnet.scope)}</dd></div>
               <div><dt>{tr("Десятковий формат (INT)")}</dt><dd><code>{tr(subnet.decimal)}</code></dd></div>
               <div><dt>{tr("Шістнадцятковий (HEX)")}</dt><dd><code>{tr(subnet.hex)}</code></dd></div>
-              <div><dt>{tr("Двійковий (BIN)")}</dt><dd><code className="small-code" style={{ whiteSpace: 'nowrap', display: 'inline-block' }}>{tr(subnet.binary)}</code></dd></div>
+              <div><dt>{tr("Двійковий (BIN)")}</dt><dd className="bin-row"><code className="small-code bin-code">{subnet.binary.split('.').map((octet, i) => <Fragment key={i}>{i > 0 && <>.<wbr/></>}{octet}</Fragment>)}</code> <button type="button" className="button subtle bin-copy" onClick={() => void copyBinary(subnet.binary)} aria-label={tr('Скопіювати BIN')}>{binCopied ? <Check size={14} /> : <Copy size={14} />} {tr(binCopied ? 'Скопійовано' : 'Скопіювати BIN')}</button></dd></div>
               <div><dt>IPv4-mapped IPv6</dt><dd><code>{tr(subnet.ipv6Mapped)}</code></dd></div>
             </dl>
           </div>
@@ -116,7 +140,7 @@ export default function CalcPanel({ initialIp,section }: { section?:CalculatorId
       </Card>}
 
       {(!section||section==='mac')&&<Card className="detail-card">
-        <div className="card-title"><IconBox icon={Cpu} color="blue" /><h2>{tr("Виробник за MAC-адресою (OUI Lookup)")}</h2></div>
+        <div className="card-title"><IconBox icon={Cpu} color="blue" /><h2>{tr(section==='mac'?'Пошук за OUI-префіксом':'Виробник за MAC-адресою (OUI Lookup)')}</h2></div>
         <form className="tool-form" onSubmit={(e) => void lookupMac(e)}>
           <label>
             {tr("MAC-адреса або перші 6 символів (OUI)")}
@@ -138,14 +162,14 @@ export default function CalcPanel({ initialIp,section }: { section?:CalculatorId
       </Card>}
 
       {(!section||section==='reference')&&<Card className="detail-card">
-        <div className="card-title"><IconBox icon={Network} color="violet" /><h2>{tr("Довідник популярних портів TCP/UDP")}</h2></div>
+        <div className="card-title"><IconBox icon={Network} color="violet" /><h2>{tr(section==='reference'?'Таблиця популярних портів TCP/UDP':'Довідник популярних портів TCP/UDP')}</h2></div>
         <div className="tool-form">
           <label>
             {tr("Фільтр за портом або назвою сервісу")}
             <input value={portFilter} onChange={(e) => setPortFilter(e.target.value)} placeholder="443, SSH, MySQL, VPN…" />
           </label>
         </div>
-        <div className="table-wrap" style={{ marginTop: 12 }}>
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Таблиця популярних портів TCP/UDP")} style={{ marginTop: 12 }}>
           <table>
             <thead><tr><th>{tr("Порт")}</th><th>{tr("Протокол")}</th><th>{tr("Сервіс")}</th><th>{tr("Призначення")}</th></tr></thead>
             <tbody>

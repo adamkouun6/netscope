@@ -1,4 +1,5 @@
 import {speedCommunity} from '@/lib/server/speed-community';
+import {backbone} from '@/lib/server/backbone';
 import {ids,nodes,endpoints} from '@/lib/nodes';
 import {modes} from '@/lib/performance';
 import { serviceMap } from '@/lib/server/service-map';
@@ -10,6 +11,7 @@ import { incidentMap } from '@/lib/server/incident-map';
 import { outages } from '@/lib/server/outages';
 import { ApiFailure, bodyObject, clientIp, json, limited, nodeName, observed, publicIp } from '@/lib/server/base';
 import { identity } from '@/lib/server/identity';
+import { exposure } from '@/lib/server/exposure';
 import { dnsLookup, dnsPropagation, emailAudit, whoisLookup } from '@/lib/server/lookup';
 import { COMMON_PORTS, inspectSite, lookupHostSummary, networkCheck, scanSelfPorts } from '@/lib/server/network';
 import { dnsChallenge, dnsObservation, dnsProbeEnabled } from '@/lib/server/privacy';
@@ -58,6 +60,10 @@ export async function GET(request: Request, route: Route) {
   const query = new URL(request.url).searchParams;
   try {
     switch (tool) {
+      case 'backbone':
+        await limited(request,'backbone',60,1200);
+        if(query.get('line')==='ukraine')return json(await backbone('ukraine'));
+        return publicView(await backbone(query.get('line')??''),60);
       case 'speed-config':
         return json({version:1,engine:3,modes,nodes:ids.filter(id=>id!=='local'||labEnabled(request)).map(id=>({id,name:nodes[id],endpoints:endpoints(id)})),ranking:'/api/speed-community',units:{speed:'Mbps',latency:'ms',cap:'MiB'}});
       case 'speed-community': return publicView(await speedCommunity(request),30);
@@ -168,6 +174,10 @@ export async function POST(request: Request, route: Route) {
       case 'upload':
         await allowTransfer(request, 'upload');
         return json({ bytes: await countUpload(request) });
+      case 'exposure':
+        // POST only: server.mjs rejects cross-site POSTs, so a third-party page cannot send a visitor's IP to Shodan.
+        await limited(request, 'exposure', 10, 600, 600);
+        return json(await exposure(clientIp(request)));
       case 'dns-challenge':
         await limited(request, 'dns-challenge', 4, 120);
         return json(await dnsChallenge(request));

@@ -3,6 +3,8 @@ import {capabilities} from './services/capabilities.mjs';
 import { isIP } from 'node:net';
 import next from 'next';
 import {info} from './services/info.mjs';
+import {asnPages} from './services/asn-pages.mjs';
+import {blocklistPages} from './services/blocklists-page.mjs';
 import {exporter} from './services/metrics.mjs';
 import {staticPolicy,telemetry} from './services/runtime.mjs';
 import {fork} from 'node:child_process';
@@ -37,16 +39,40 @@ const server = createServer({ requestTimeout: 70_000, headersTimeout: 66_000 }, 
   if(draining)return reply(503,{ready:false});
   if(request.url==='/api/system-status')return features.admin?reply(200,metrics.snapshot()):reply(404,{});
   metrics.observe(response);
+  // Redirect legacy ?lang=en query links to /en/... in a single hop, keeping other params.
+  if ((request.method === 'GET' || request.method === 'HEAD') && request.url?.includes('lang=en')) {
+    const parsed = new URL(request.url, 'http://localhost');
+    if (parsed.searchParams.get('lang') === 'en' && !parsed.pathname.startsWith('/en') && !parsed.pathname.startsWith('/api/') && !parsed.pathname.startsWith('/_next/')) {
+      parsed.searchParams.delete('lang');
+      const target = '/en' + (parsed.pathname === '/' ? '' : parsed.pathname) + (parsed.searchParams.toString() ? '?' + parsed.searchParams.toString() : '');
+      response.writeHead(301, { Location: target, 'Cache-Control': 'public, max-age=3600' });
+      response.end();
+      return;
+    }
+  }
+  const pathname = request.url?.split('?')[0];
+  // Start the private profile fetch in parallel with hydration. Never cache it.
+  if(request.method==='GET' && (pathname==='/' || pathname==='/en') &&
+     request.headers.accept?.includes('text/html') && !request.headers.rsc){
+    response.setHeader('Link','</api/identity>; rel=preload; as=fetch; crossorigin=anonymous; fetchpriority=high');
+  }
   // Start the cached reports before hydration, only for a document navigation.
-  if(request.method==='GET' && request.url?.split('?')[0]==='/outages' &&
+  if(request.method==='GET' && (pathname==='/outages' || pathname==='/en/outages') &&
      request.headers.accept?.includes('text/html') && !request.headers.rsc){
     response.setHeader('Link',[
       '</api/service-map>; rel=preload; as=fetch; crossorigin=anonymous',
       '</api/outages>; rel=preload; as=fetch; crossorigin=anonymous; fetchpriority=low'
     ].join(', '));
   }
+  if(security && !request.url?.startsWith('/api/') && !request.url?.startsWith('/_next/')){
+    response.setHeader('Cross-Origin-Opener-Policy','same-origin');
+    // Diagnostic only. Do not block external entry scripts or dynamic chunks.
+    if(process.env.CSP_REPORT_ONLY==='1')response.setHeader('Content-Security-Policy-Report-Only',
+      "require-trusted-types-for 'script'"+(process.env.CSP_STRICT_TRIAL==='1'
+        ? "; "+security(request.url).split('; ').find(rule=>rule.startsWith('script-src'))+" 'strict-dynamic'" : ''));
+  }
   if(security)response.setHeader('Content-Security-Policy',security(request.url));
-  if((request.method==='GET'||request.method==='HEAD')&&info(request,response))return;
+  if((request.method==='GET'||request.method==='HEAD')&&(info(request,response)||asnPages(request,response)||blocklistPages(request,response)))return;
   if(request.url?.startsWith('/api/') && !/^\/api\/[a-z0-9-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(request.url.split('?')[0]))return reply(404,{});
   if(request.method==='POST'&&request.url?.startsWith('/api/')){
     const {origin,host}=request.headers;
@@ -83,21 +109,27 @@ const server = createServer({ requestTimeout: 70_000, headersTimeout: 66_000 }, 
   });
 });
 
-// Warm public, non-personalized reports through the same route and
-// rate limiter as readers. A warm hit performs no external requests.
+// Warm public, non-personalized reports sequentially to avoid event-loop
+// spikes on the main Next.js HTTP thread. A warm hit performs no external requests.
 let warmTimer;
+let warming=false;
 async function warmReports(){
+  if(warming||draining)return;
+  warming=true;
   const routes=['service-map','outages','service-signals','incident-map?layer=ukraine','incident-map?layer=world'];
-  await Promise.all(routes.map(async tool=>{
-    if(draining)return;
-    try{
-      const response=await fetch('http://127.0.0.1:'+port+'/api/'+tool,{
-        signal:AbortSignal.timeout(22000),redirect:'error'
-      });
-      await response.body?.cancel();
-      if(!response.ok)console.warn('Report warmup',tool,response.status);
-    }catch(error){console.warn('Report warmup',tool,error.name);}
-  }));
+  try{
+    for(const tool of routes){
+      if(draining)break;
+      try{
+        const response=await fetch('http://127.0.0.1:'+port+'/api/'+tool,{
+          signal:AbortSignal.timeout(22000),redirect:'error'
+        });
+        await response.body?.cancel();
+        if(!response.ok)console.warn('Report warmup',tool,response.status);
+      }catch(error){console.warn('Report warmup',tool,error.name);}
+      await new Promise(resolve=>setTimeout(resolve,450).unref());
+    }
+  }finally{warming=false;}
 }
 server.keepAliveTimeout = 65_000;
 server.listen(port, hostname, () => {

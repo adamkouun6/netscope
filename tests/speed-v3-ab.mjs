@@ -11,7 +11,7 @@ try{
    await p.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
    await p.goto(root+'#servers');
    await p.getByRole('combobox',{name:'Рушій'}).selectOption('ab');
-   for(const rate of ['100','500']){
+   for(const rate of ['100','500','1000']){
      await p.locator('label').filter({hasText:'↓ Мбіт/с'}).locator('select').first().selectOption(rate);
      await p.getByRole('button',{name:'Запустити симуляцію'}).click({timeout:12000});
      await p.waitForFunction(rate=>{
@@ -19,7 +19,7 @@ try{
        return rows.length===2&&rows.every(r=>r.rate===Number(rate));
      },rate,{timeout:70000});
      const rows=await p.evaluate(()=>JSON.parse(localStorage.getItem('netscope:calibration:v2')));
-     console.log(JSON.stringify(rows));
+     console.log(rows.map(({engine,rate,up,down,refUp,refDown})=>({engine,rate,up,down,refUp,refDown})));
      assert.deepEqual(rows.map(r=>r.engine),[2.1,3]);
      assert.ok(rows.every(r=>!r.interrupted&&r.down>0&&r.up>0));
      const current=rows[1];
@@ -36,7 +36,7 @@ try{
      await hero.getByRole('button',{name:/Звичайний/}).click();
      await hero.locator('select').last().selectOption('256');
      await hero.locator('.meter-apply').click();
-     await hero.getByRole('button',{name:/Запустити тест/}).click();
+     await hero.getByRole('button',{name:/Почати тест швидкості/}).click();
      await hero.getByRole('button',{name:/Повторити тест/}).waitFor({timeout:45000});
      const r=await p.evaluate(()=>JSON.parse(localStorage.getItem('netscope:speed-history'))[0]);
      console.log(JSON.stringify({node:r.node,v:r.version,down:r.download,up:r.upload,median:r.idle,min:r.minimum,jitter:r.jitter,bytes:r.bytesTransferred,stages:r.stages.map(s=>[s.mean,s.duration,s.parallel??r.streams,s.slices?.length])}));

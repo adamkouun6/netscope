@@ -20,7 +20,7 @@ try{
    if(await fetch(root+'/readyz').then(r=>r.ok).catch(()=>false))break;
    await new Promise(r=>setTimeout(r,100));
  }
- await page.route('**/api/identity',r=>r.fulfill({json:{scope:'public',ip:'8.8.8.8',family:4,probes:{v4:null,v6:null},privacy:{reasons:[]},city:'Kyiv'}}));
+ await page.route('**/api/identity',r=>r.fulfill({json:{scope:'public',ip:'8.8.8.8',family:4,probes:{v4:null,v6:null},requestHeaders:{},privacy:{reasons:[]},city:'Kyiv'}}));
  await page.route('**/api/options',r=>r.fulfill({json:{dnsProbe:false,stun:'stun:example.org'}}));
  await page.addInitScript(()=>{
    window.RTCPeerConnection=class{

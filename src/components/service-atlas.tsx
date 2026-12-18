@@ -172,7 +172,7 @@ function RegionalPanel({local,version,initial,onLocal}:{initial:string;onLocal:(
           <option value="">{tr("Усі сервіси")}</option>
           {local?<Catalog reports={reports}/>:['Скарги · Outage.Report','Офіційні інциденти'].map((group,i)=>
             <optgroup key={group} label={tr(group)}>{data?.feeds.filter(f=>Object.hasOwn(community,f.name)===(i===0)).map(f=>
-              <option key={f.name} value={f.name}>{tr(f.name)} · {f.available?(duration===0&&!i?'скарги':byTime.filter(e=>e.service===f.name).length):'недоступно'}</option>)}</optgroup>)}
+              <option key={f.name} value={f.name}>{tr(f.name)} · {f.available?(duration===0&&!i?tr('скарги'):byTime.filter(e=>e.service===f.name).length):tr('недоступно')}</option>)}</optgroup>)}
         </select>
         <select aria-label={tr("Територія")} value={selected} onChange={e=>choose(e.target.value)}>
           <option value="">{tr(local?'Усі міста':'Усі країни')}</option>

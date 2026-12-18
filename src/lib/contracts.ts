@@ -38,8 +38,19 @@ export type IpProfile = {
   networkType: string | null;
   privacy: PrivacyFlags;
   geoSource: string | null;
+  /** Local public datasets (IPinfo Lite, bgp.tools, Spamhaus DROP, Tor Project). Absent when none are available. */
+  intel?: IpIntel;
   observedAt: string;
   node: string;
+};
+
+export type IpIntel = {
+  asName: string | null;
+  asDomain: string | null;
+  asClass: string | null;
+  tags: string[];
+  drop: { cidr: string; sblid: string | null } | null;
+  sources: ('ipinfo' | 'bgp.tools' | 'spamhaus' | 'tor')[];
 };
 
 export type Identity = IpProfile & {
@@ -196,6 +207,10 @@ export type Direction = {
   duration:number; bytes:number; loadedCount:number; failed:number; attempts:number; capped:boolean;
 };
 export type SpeedResult = {
+    profileKnown?:boolean;
+    uploadConfirmation?:'body'|'header'|'status';
+    selection?:{download:number;upload:number;budgetMiB:number};
+    budgetMiB?:number;
   version?:1|2|2.1|3;
   minimum?:number|null;
   dynamic?:boolean;

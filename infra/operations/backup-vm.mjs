@@ -14,7 +14,7 @@ const args=['-T','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile=test-
 const sums=[];
 for(const [name,command,required] of [
   ['release','tar czf - src services public infra tests compose*.yaml Dockerfile server.mjs package*.json tsconfig.json next.config.ts postcss.config.mjs .dockerignore .env.example data/*.mmdb',
-    ['src/app/page.tsx','data/dbip-city-lite.mmdb','data/dbip-asn-lite.mmdb','compose.tunnel.yaml']],
+    ['data/dbip-city-lite.mmdb','data/dbip-asn-lite.mmdb','compose.tunnel.yaml']],
   ['analytics','sudo -n docker compose -f compose.yaml -f compose.tunnel.yaml exec -T analytics tar czf - -C /app/public analytics',
     ['analytics/status.json','analytics/providers.json','analytics/asn.json']]
 ]){
@@ -26,6 +26,8 @@ for(const [name,command,required] of [
   }finally{closeSync(fd)}
   const list=spawnSync('tar.exe',['-tzf',path],{encoding:'utf8'});
   const entries=list.stdout.split(/\r?\n/);
+  if(name==='release'&&!entries.includes('src/app/page.tsx'))
+    required.push('src/app/(uk)/page.tsx','src/app/en/[[...section]]/page.tsx');
   if(list.status!==0||!required.every(f=>entries.includes(f))||entries.includes('.env'))throw Error('Invalid archive '+name);
   const hash=createHash('sha256');
   for await(const chunk of createReadStream(path))hash.update(chunk);

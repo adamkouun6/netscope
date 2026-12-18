@@ -6,6 +6,7 @@ import { FileText, Globe2, Lock, Mail, Search, ShieldAlert, ShieldCheck } from '
 import type { DnsblResult, EmailAuditResult, IpProfile, SiteInspectResult, WhoisResult } from '@/lib/contracts';
 import { api, displayDate, dnsblSummary, userMessage } from '@/lib/client';
 import { IpMiniMap } from './ip-mini-map';
+import { IntelFacts } from './intel-facts';
 import { Busy, Card, IconBox, Notice } from './ui';
 
 type LookupBundle = {
@@ -182,6 +183,7 @@ export default function LookupPanel({ diagnostics, initialQuery = '' }: { diagno
             </dl>
           </div>
 
+          <IntelFacts profile={profile} />
           <IpMiniMap lat={profile.lat} lon={profile.lon} label={tr(locLabel || summary.resolved.ip)} />
         </Card>
 

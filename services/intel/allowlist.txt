@@ -1,0 +1,36 @@
+# NetScope blocklist allowlist: names the app must never block.
+# An entry protects exactly that name: list entries equal to it or to any of its parents are dropped.
+# Subdomains are NOT protected (trackers like matomo.<bank>.ua stay blocked), so list each host needed.
+# Android connectivity, Google Play and push notifications
+connectivitycheck.gstatic.com
+connectivitycheck.android.com
+android.clients.google.com
+play.google.com
+play.googleapis.com
+mtalk.google.com
+fcm.googleapis.com
+time.android.com
+# Ukrainian state services
+diia.gov.ua
+id.gov.ua
+www.diia.gov.ua
+api2.diia.gov.ua
+# Ukrainian banks
+privatbank.ua
+www.privatbank.ua
+privat24.ua
+www.privat24.ua
+monobank.ua
+api.monobank.ua
+pumb.ua
+oschadbank.ua
+raiffeisen.ua
+ukrsibbank.com
+bank.gov.ua
+# Ukrainian mobile operators
+kyivstar.ua
+vodafone.ua
+lifecell.ua
+# NetScope itself (blocklist updates, diagnostics)
+netscope.org.uk
+www.netscope.org.uk

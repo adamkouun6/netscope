@@ -72,7 +72,7 @@ export default function IncidentMap({version,radarEnabled=false}:{version:number
         <button key={k} aria-pressed={layer===k} onClick={()=>{switchTo(k);select('');point('');resize(1);}}>{tr(layers[k])}</button>)}</div>
     </div>
     <div className="tele-row atlas-sub">
-      <span>{tr(attack?'Cloudflare Radar · частка HTTP-атак за 7 днів':'IODA · сигнали, що перетинають період')}{tr(ready?' · '+date(data.at):'')}</span>
+      <span>{tr(attack?'Cloudflare Radar · частка HTTP-атак за 7 днів':'IODA · сигнали, що перетинають період')}{tr(ready?' · '+date(data.at):'')}{attack&&<> · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noreferrer">CC BY-NC 4.0</a></>}</span>
       {!attack&&<div className="segment">{[1,7].map(n=><button key={n} aria-pressed={days===n} onClick={()=>{period(n);select('');}}>{tr(n===1?'24 години':'7 днів')}</button>)}</div>}
     </div>
     {failed || data?.stale || data?.status==='unavailable'?<Notice error>{tr("Джерело тимчасово недоступне.")}{tr(ready?' Показано попередню вибірку.':'')}</Notice>

@@ -1,8 +1,34 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {stats} from '../src/lib/stability';
+import {stats,variations} from '../src/lib/stability';
 import {bins,day} from '../src/lib/outage-data';
 import {endpoints,ids} from '../src/lib/nodes';
+import {monitorDownload,monitorUpload,trafficMiB} from '../src/lib/monitor-speed';
+
+test('monitor bounds both transfers and checks the Cloudflare upload acknowledgement',async t=>{
+  const signal=new AbortController().signal;
+  assert.equal(trafficMiB(1),18);
+  let complete=true;
+  t.mock.method(globalThis,'fetch',async(url:URL|string,options:RequestInit)=>{
+    if(options.method==='POST'){
+      const size=(options.body as Blob).size;
+      assert.equal(size,524288);
+      return new Response(null,{headers:{'cf-meta-upload-bytes':String(complete?size:0)}});
+    }
+    assert.equal(new URL(url).searchParams.get('bytes'),'1048576');
+    return new Response(new Uint8Array(complete?1048576:20));
+  });
+  assert.ok((await monitorDownload('cloud',signal))!>0);
+  assert.ok((await monitorUpload('cloud',signal))!>0);
+  complete=false;
+  assert.equal(await monitorDownload('cloud',signal),null);
+  assert.equal(await monitorUpload('cloud',signal),null);
+});
+
+test('latency changes exclude failures and gaps in the clock',()=>{
+  const points=[32,27,27,null,45,90,95].map((ms,i)=>({ms,at:5000*i+(i>=5?15000:0)}));
+  assert.deepEqual(variations(points),[null,5,0,null,null,null,5]);
+});
 
 test('failed requests are not zero latency and suspended time breaks runs',()=>{
   const result=stats([10,null,null,null,30].map((ms,i)=>({ms,at:[0,5000,10000,30000,35000][i]})));

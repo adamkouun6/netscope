@@ -1,9 +1,14 @@
 'use client';
+import {IntelSources} from './intel-facts';
+import {localized} from '@/lib/site';
+
 import './home.css';
 import './graphite.css';
 
 import {reliability} from '@/lib/performance';
+import {ukrainianCity} from '@/lib/city-label';
 import {Quality} from './quality';
+import {SpeedGuide} from './speed-guide';
 import {Guide} from './guide';
 import {useLatency} from './use-latency';
 import {useTranslator,setLanguage,restoreLanguage,syncTitle,translate} from './language';
@@ -11,19 +16,26 @@ import {menu,modes,calculators,type Topic,type ToolMode,type CalculatorId} from 
 import {metadataFor,pages,pathFor,routeKey} from '@/lib/site';
 import {Favorites} from './favorites';
 import dynamic from 'next/dynamic';
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Radio, AudioLines, ChevronDown, Wifi, MapPin, Fingerprint, Server, ServerCog, Pin, PinOff, Menu, Star, ChevronRight, ChartColumn, Activity, ArrowRight, ArrowUpRight, Calculator, Check, Clipboard, Clock3, Copy,
-  Gauge, Globe2, LayoutGrid, LocateFixed, Monitor, Network, Radar, RefreshCw, Router,
+  Eye, EyeOff, Gauge, Globe2, LayoutGrid, LocateFixed, Monitor, Network, Radar, RefreshCw, Router, Square,
   BookOpen, Info, Moon, Search, ShieldAlert, ShieldCheck, Sun, Terminal, Wrench, X,
 } from 'lucide-react';
 import type { DnsblResult, Identity, SpeedResult } from '@/lib/contracts';
+import type { Dataset } from '@/lib/analytics';
+import type { MonitorLiveState } from './monitor-panel';
 import { api, clientDevice, displayDate, dnsblSummary, quickLatency, userMessage, type ClientDeviceInfo } from '@/lib/client';
 import { IpMiniMap } from './ip-mini-map';
 
 import { Busy, Card, IconBox, Notice } from './ui';
 
-const HomeGlobe = dynamic(() => import('./home-globe'), { ssr: false });
+import {OverviewPanel} from './overview-panel';
+import {TopNavigation} from './top-navigation';
+function zoneName(zone:string){
+  try{return new Intl.DateTimeFormat('en',{timeZone:zone}).resolvedOptions().timeZone.replace('Europe/Kiev','Europe/Kyiv')}
+  catch{return zone}
+}
 const Lab = dynamic(()=>import('./server-lab'),{loading:()=> <Busy/>});
 const MonitorPanel = dynamic(() => import('./monitor-panel'), { loading: () => <Busy /> });
 // Keep the initial panel in the static HTML. Only client navigation needs a fallback.
@@ -81,13 +93,12 @@ async function familyProbe(url: string | null, family: 4 | 6): Promise<Probe> {
   } catch { return { ip: null, configured: true }; }
 }
 
-export function Dashboard({initial='overview'}:{initial?:string}={}) {
+export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:string; initialSpeedData?: Dataset | null}={}) {
   const [startTab,startKey]=initial.split('/');
   const tr=useTranslator();
   const [ready,setReady]=useState(false);
-  const [launchSpeed,setLaunchSpeed]=useState(false);
   const [requested, setTab] = useState<Tab>(tabs.find(t=>t.id===startTab)?.id??'overview');
-  const [features,setFeatures]=useState({lab:false,admin:false,diagnostics:false,radar:false,dnsProbe:false});
+  const [features,setFeatures]=useState({lab:false,admin:false,diagnostics:false,radar:false,dnsProbe:false,internetdb:false});
   const visible=(id:string)=>id==='servers'?features.lab:id==='admin'||id==='partner'?features.admin:true;
   const tab=visible(requested)?requested:'overview';
   useEffect(()=>{
@@ -144,10 +155,16 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
     panel.querySelector('[aria-current="page"]')?.scrollIntoView({block:'nearest'});
   }
   const [visited, setVisited] = useState(startTab==='monitor');
+  const [monitorLive, setMonitorLive] = useState<MonitorLiveState>({ running: false, elapsed: 0, totalMinutes: 1, withSpeed: false, estimatedMiB: 0, node: 'Cloudflare', stop: () => {} });
+  const handleMonitorState = useCallback((next: MonitorLiveState) => setMonitorLive(next), []);
+  const [ipHidden, setIpHidden] = useState(false);
   const [blackTheme, setBlackTheme] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const needsIdentity = (t: Tab, top: Topic) => t === 'overview' || t === 'speed' || t === 'tools' || (t === 'analytics' && top === 'compare');
+  const [loading, setLoading] = useState(() => needsIdentity(tabs.find(t=>t.id===startTab)?.id??'overview', menu.find(m=>m[0]===startKey)?.[0]??'ukraine'));
+  const profileLoaded = useRef(false);
+  const techTabsRef = useRef<HTMLDivElement>(null);
   const [graphicsChecked, setGraphicsChecked] = useState(false);
   const [device, setDevice] = useState<ClientDeviceInfo | null>(null);
   const [v4, setV4] = useState<Probe>({ ip: null, configured: false });
@@ -164,24 +181,42 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
   const [clipStatus, setClipStatus] = useState('');
   const [includeIp, setIncludeIp] = useState(false);
   const [reportMode, setReportMode] = useState<'json' | 'text' | 'support'>('support');
-  const [reportCreatedAt, setReportCreatedAt] = useState<string | null>(null);
+  const [reports,freeze]=useState<Record<'support'|'text'|'json',string[]>|null>(null);
+  function openReport(){
+    if (!profileLoaded.current) void load();
+    const time=new Date().toISOString();
+    const pair=(mode:'support'|'text'|'json')=>[false,true].map(flag=>buildReport(mode,flag,time));
+    freeze({support:pair('support'),text:pair('text'),json:pair('json')});
+    setClipStatus('');setReportMode('support');setIncludeIp(false);dialog.current?.showModal();
+  }
+  const preview=reports?.[reportMode][Number(includeIp)]??'';
   const [tool, setTool] = useState<ToolMode>(modes.find(m=>m.id===startKey)?.id??'ports');
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef(0);
 
+  const lastIp=useRef<string|null>(null);
+  const [probing,setProbing]=useState(false);
   async function load() {
+    profileLoaded.current = true;
     const latest = ++request.current;
+    setClipStatus('');
     setLoading(true);
     setLoadError('');
+    setIdentity(null);
+    setV4({ip:null,configured:false});setV6({ip:null,configured:false});
+    setDnsbl(null);setDnsblError('');setDnsblLoading(false);setProbing(false);
     try {
       const profile = await api<Identity>('identity');
       if (latest !== request.current) return;
-      setIdentity(profile);
+      if(lastIp.current!==profile.ip&&lastIp.current!==null)setSpeed(null);
+      lastIp.current=profile.ip;
+      setIdentity(profile);setProbing(true);
       setLoading(false);
       const [result4, result6] = await Promise.all([familyProbe(profile.probes.v4, 4), familyProbe(profile.probes.v6, 6)]);
       if (latest !== request.current) return;
+      if(lastIp.current!==null&&profile.scope!=='public'&&result4.ip&&ipv4&&result4.ip!==ipv4)setSpeed(null);
       setV4(result4);
-      setV6(result6);
+      setV6(result6);setProbing(false);
     } catch (error) {
       if (latest === request.current) setLoadError(userMessage(error));
     } finally { if (latest === request.current) setLoading(false); }
@@ -189,24 +224,24 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
 
   useEffect(() => {
     function readTab() {
+      document.documentElement.lang=/^\/en(?:\/|$)/.test(location.pathname)?'en':'uk';
       const fragment=location.hash.slice(1);
       if(fragment==='main')return;
       const keyFromUrl=links.some(l=>l.path===fragment)?fragment:routeKey(location.pathname)??'overview';
       const [hash,key]=keyFromUrl.split('/');
-      if(fragment&&Object.hasOwn(pages,keyFromUrl))history.replaceState(history.state,'',pathFor(keyFromUrl));
+      if(fragment&&Object.hasOwn(pages,keyFromUrl))history.replaceState(history.state,'',localized(pathFor(keyFromUrl),document.documentElement.lang==='en'));
       drawer.current?.close();
       setTool(modes.find(m=>m.id===key)?.id??'ports');
       setCalc(calculators.find(m=>m.id===key)?.id);
       setTopic(menu.find(([id])=>id===key)?.[0]??'ukraine');
       const next = tabs.find(({ id }) => id === hash);
       if (hash === 'monitor') setVisited(true);
-      if(next?.id!=='speed')setLaunchSpeed(false);
+
       setTab(next?.id ?? 'overview');
     }
     restoreLanguage();
     setBlackTheme(document.documentElement.dataset.theme === 'black');
     readTab();
-    void load();
     const idle = window.requestIdleCallback?.(() => setDevice(clientDevice()), { timeout: 900 });
     const deferred = idle === undefined ? window.setTimeout(() => setDevice(clientDevice()), 200) : undefined;
     window.addEventListener('hashchange', readTab);
@@ -222,10 +257,17 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!profileLoaded.current && needsIdentity(tab, topic)) {
+      void load();
+    }
+  }, [tab, topic]);
+
   function runTransition(update: () => void) {
-    const doc = document as Document & { startViewTransition?: (cb: () => void) => void };
+    const doc = document;
     if (typeof doc.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      doc.startViewTransition(update);
+      // A resize or a second transition may cancel the animation.
+      void doc.startViewTransition(update).ready.catch(()=>{});
     } else {
       update();
     }
@@ -241,12 +283,13 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
   }
 
   function navigate(path:string){
-    const href=pathFor(path);
+    const href=localized(pathFor(path),tr===translate);
     if(href.startsWith('#')){location.hash=path;return}
     runTransition(() => {
       if(location.pathname+location.search+location.hash!==href)history.pushState(null,'',href);
       window.dispatchEvent(new Event('netscope-route'));
       window.scrollTo({top:0,behavior:'instant' as ScrollBehavior});
+      requestAnimationFrame(()=>document.getElementById('main')?.focus({preventScroll:true}));
     });
   }
   function follow(event:React.MouseEvent<HTMLAnchorElement>,path:string){
@@ -260,15 +303,17 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
 
 
   async function checkOwnDnsbl() {
-    if (!address) return;
+    if (!ipv4) return;
+    const seq=request.current;
     setDnsblLoading(true);
     setDnsblError('');
     try {
-      setDnsbl(await api<DnsblResult>(`dnsbl?ip=${encodeURIComponent(address)}`));
+      const hit=await api<DnsblResult>(`dnsbl?ip=${encodeURIComponent(ipv4)}`);
+      if(seq===request.current)setDnsbl(hit);
     } catch (error) {
-      setDnsblError(userMessage(error));
+      if(seq===request.current)setDnsblError(userMessage(error));
     } finally {
-      setDnsblLoading(false);
+      if(seq===request.current)setDnsblLoading(false);
     }
   }
 
@@ -280,9 +325,11 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
   const ipv4 = v4.ip || (identity?.family === 4 && identity.scope === 'public' ? identity.ip : null);
   const ipv6 = v6.ip || (identity?.family === 6 && identity.scope === 'public' ? identity.ip : null);
   const address = identity?.scope === 'public' ? identity.ip : ipv4 || ipv6;
-  const locationLabel = [identity?.city, identity?.region, identity?.country].filter(Boolean).join(', ');
+  const cityLabel=tr===translate?identity?.city:ukrainianCity(identity);
+  const countryLabel=tr!==translate&&identity?.countryCode==='UA'?'Україна':identity?.country;
+  const locationLabel = [cityLabel, identity?.region, countryLabel].filter(Boolean).join(', ');
   const networkName = identity?.isp || identity?.organization;
-  const timezoneMismatch = Boolean(identity?.timezone && device?.timezone && identity.timezone !== device.timezone);
+  const timezoneMismatch = Boolean(identity?.timezone && device?.timezone && zoneName(identity.timezone) !== zoneName(device.timezone));
   const privacyWarnings = [
     ...(identity?.privacy.reasons || []),
     ...(timezoneMismatch ? [`Часовий пояс браузера (${device?.timezone}) відрізняється від IP (${identity?.timezone})`] : []),
@@ -290,31 +337,40 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
   const hasPrivacyContext = identity?.scope === 'public';
   const privacyStatus = !hasPrivacyContext ? 'unknown' : privacyWarnings.length === 0 ? 'clean' : identity?.privacy.riskLevel === 'high' ? 'high' : 'warn';
 
-  function buildReport() {
-    if (!reportCreatedAt) return '';
+  function buildReport(reportMode:string,includeIp:boolean,reportCreatedAt:string) {
+    const unlinked=speed?.profileKnown===false;
+    const confirmation=speed?.uploadConfirmation;
+    const uploadProof=confirmation&&((tr===translate?'Upload confirmation':'Підтвердження віддачі')+' · '+(confirmation==='header'?'cf-meta-upload-bytes':confirmation==='body'?'JSON · bytes':'HTTP'));
+    const warning=unlinked&&(tr===translate?'Network unknown at test start. Connection details describe the current network.':'На початку тесту мережа була невідома. Дані підключення стосуються поточної мережі.');
     if(reportMode==='support'){
       const en=tr===translate;
       const valid=speed?.external&&reliability(speed)!=='limited'?speed:null;
       return [
         en?'Hello, please check my internet connection.':'Добрий день! Прошу перевірити моє інтернет-з’єднання.',
+        warning,
+        valid&&uploadProof,
+        identity?.observedAt&&displayDate(identity.observedAt),
+        identity?.asn&&'AS'+identity.asn,
         networkName && tr('Провайдер')+' · '+networkName,
         includeIp&&address&&'IP · '+address,
         valid&&displayDate(valid.observedAt)+' · '+valid.node,
         valid&&'↓ '+valid.download.toFixed(1)+' / ↑ '+valid.upload.toFixed(1)+' '+tr('Мбіт/с'),
-        valid?.idle!=null&&tr('Пінг')+' · '+Math.round(valid.idle)+' '+tr('мс'),
+        valid?.minimum!=null&&(en?'Minimum ping':'Мінімальний пінг')+' · '+Math.round(valid.minimum)+' '+tr('мс'),
+        valid?.idle!=null&&(en?'Median ping':'Медіанний пінг')+' · '+Math.round(valid.idle)+' '+tr('мс'),
         valid?.jitter!=null&&tr('Джитер')+' · '+Math.round(valid.jitter)+' '+tr('мс'),
         valid&&valid.downloadLatency!=null&&valid.uploadLatency!=null&&(en?'Latency under load':'Затримка під навантаженням')+' · '+Math.round(Math.max(valid.downloadLatency,valid.uploadLatency))+' '+tr('мс'),
         !valid&&latency?.ms!=null&&displayDate(latency.at)+' · '+tr('Затримка до NetScope')+' '+Math.round(latency.ms)+' '+tr('мс'),
         !valid&&(en?'No complete external speed test.':'Повного спідтесту із зовнішнім сервером немає.'),
+        valid?.selection&&valid.selection.budgetMiB>0&&(en?'Server selection':'Вибір вузла')+' · '+((valid.selection.download+valid.selection.upload)/1048576).toFixed(1)+' '+tr('МіБ'),
         'NetScope'
       ].filter(Boolean).join('\n');
     }
-    const connection = identity ? { ...identity, ip: includeIp ? identity.ip : null, ptr: includeIp ? identity.ptr : null } : null;
+    const connection = identity ? { ...identity, requestHeaders:{}, probes:{v4:null,v6:null},lat:null,lon:null,postal:null, ip: includeIp ? identity.ip : null, ptr: includeIp ? identity.ptr : null } : null;
     const data: Report = {
       version: 2,
       generatedAt: reportCreatedAt,
       connection,
-      device,
+      device:device?{...device,canvasHash:null}:null,
       latency,
       speed,
       dnsbl: includeIp ? dnsbl : null,
@@ -332,8 +388,13 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
       `Пристрій: ${device ? `${tr(device.browser)} (${tr(device.engine)}) / ${tr(device.os)} / ${device.resolution}` : '—'}`,
       ...(device?.gpuRenderer ? [`GPU: ${device.gpuRenderer}`] : []),
       ...(latency ? [`Затримка до NetScope: ${latency.ms === null ? 'недостатньо даних' : `${Math.round(latency.ms)} мс`} (${latency.count}/${latency.attempts})`] : []),
+      ...(warning?[warning]:[]),
+      ...(uploadProof?[uploadProof]:[]),
       ...(speed ? [`Спідтест (${speed.node}): ↓ ${speed.download.toFixed(1)} / ↑ ${speed.upload.toFixed(1)} Мбіт/с`] : []),
-      ...(dnsbl ? ['DNSBL · '+dnsblSummary(dnsbl,tr===translate)] : []),
+      ...(speed?.minimum!=null?[(tr===translate?'Minimum ping':'Мінімальний пінг')+' · '+speed.minimum.toFixed(1)+' '+tr('мс')]:[]),
+      ...(speed?.idle!=null?[(tr===translate?'Median ping':'Медіанний пінг')+' · '+speed.idle.toFixed(1)+' '+tr('мс')]:[]),
+      ...(speed?.selection?[(tr===translate?'Server selection':'Вибір вузла')+' · '+((speed.selection.download+speed.selection.upload)/1048576).toFixed(1)+' '+tr('МіБ')]:[]),
+      ...(includeIp&&dnsbl ? ['DNSBL · '+dnsblSummary(dnsbl,tr===translate)] : []),
     ].map(tr).join('\n');
   }
 
@@ -342,6 +403,9 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
     const key=routeKey(location.pathname);
     if(!key)return;
     const meta=metadataFor(key);
+    const languages=meta.alternates.languages;
+    meta.alternates.canonical=tr===translate?languages.en:languages.uk;
+    for(const [language,url] of Object.entries(languages))document.querySelector('link[hreflang="'+language+'"]')?.setAttribute('href',url);
     const title=tr(pages[key][0])+' · NetScope';
 
     document.querySelector('link[rel="canonical"]')?.setAttribute('href',meta.alternates.canonical);
@@ -359,7 +423,7 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
     const content=<><Icon size={18}/><span>{tr(label)}</span></>;
     return <div key={path} className="topic-link">
       {handle}
-      <a href={pathFor(path)} onClick={e=>follow(e,path)} aria-current={path===activePath?'page':undefined}>{content}</a>
+      <a href={localized(pathFor(path),tr===translate)} onClick={e=>follow(e,path)} aria-current={path===activePath?'page':undefined}>{content}</a>
       <button className="pin" aria-label={tr('Обране ·')+' '+tr(label)} title={tr(starred?'Прибрати з обраного':'Додати в обране')} aria-pressed={starred} onClick={()=>pin(path)}>
         <Star size={16} fill={starred?'currentColor':'none'}/>
       </button>
@@ -401,8 +465,8 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
         {links.filter(l=>['servers','admin','partner'].includes(l.path)&&visible(l.path)).map(l=>entry(l))}
 
         <h2>{tr===translate?'Help':'Довідка'}</h2>
-        <div className="topic-link"><a href="/guide"><BookOpen size={18}/>{tr===translate?'Network guide':'Мережевий посібник'}</a></div>
-        <div className="topic-link"><a href="/about"><Info size={18}/>{tr===translate?'About us':'Про нас'}</a></div>
+        <div className="topic-link"><a href={localized('/guide',tr===translate)}><BookOpen size={18}/>{tr===translate?'Network guide':'Мережевий посібник'}</a></div>
+        <div className="topic-link"><a href={localized('/about',tr===translate)}><Info size={18}/>{tr===translate?'About us':'Про нас'}</a></div>
       </nav>
   </>;
   const metric=(value?:number|null)=>measuring?'…':value==null?'—':value.toLocaleString(tr===translate?'en-US':'uk-UA',{maximumFractionDigits:1})+' '+tr('мс');
@@ -422,19 +486,7 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
           <ChevronRight size={16}/>{tr(current?.label)}
         </button>
         </>}
-        {!docked&&<nav className="top-nav" aria-label={tr("Швидкі розділи")}>
-          {([
-            ['overview','Мій інтернет',LayoutGrid],
-            ['speed','Спідтест',Gauge],
-            ['outages','Збої сервісів',ShieldAlert],
-            ['lookup','Перевірка сайту',Search],
-          ] as const).map(([path,label,Icon])=>(
-            <a key={path} href={pathFor(path)} className={'top-nav-link'+(tab===path?' active':'')}
-              aria-current={tab===path?'page':undefined} onClick={e=>follow(e,path)}>
-              <Icon size={16} aria-hidden="true"/><span>{tr(label)}</span>
-            </a>
-          ))}
-        </nav>}
+        {!docked&&<TopNavigation current={activePath} follow={follow}/>}
         <div className="header-actions">
         <button className="button language-switch" type="button" lang={tr===translate?'uk':'en'}
           title={tr===translate?'Українська':'English'} aria-label={tr===translate?'UA · Перейти на українську':'EN · Switch to English'}
@@ -442,12 +494,28 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
         <button type="button" className="button icon-button theme-toggle" aria-label={tr("Чорна тема")} aria-pressed={blackTheme} title={tr(blackTheme ? 'Увімкнути світлу тему' : 'Увімкнути чорну тему')} onClick={toggleTheme}>
           {blackTheme ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>
-        <button className="button header-report" aria-label={tr("Звіт")} onClick={() => { setClipStatus(''); setReportCreatedAt(new Date().toISOString()); dialog.current?.showModal(); }}>
+        <button className="button header-report" aria-label={tr("Звіт")} onClick={openReport}>
           <Clipboard size={16} aria-hidden="true" /><span>{tr("Звіт")}</span>
         </button>
         </div>
       </div>
     </header>
+
+    {monitorLive.running && tab !== 'monitor' && (
+      <div className="monitor-live-bar" role="status" aria-live="polite">
+        <div className="monitor-live-inner">
+          <span className="monitor-live-dot" aria-hidden="true" />
+          <span className="monitor-live-text">
+            <strong>{tr('Фоновий моніторинг')}</strong> · {String(Math.floor(monitorLive.elapsed / 60000)).padStart(2, '0')}:{String(Math.floor((monitorLive.elapsed / 1000) % 60)).padStart(2, '0')} / {String(monitorLive.totalMinutes).padStart(2, '0')}:00
+            {monitorLive.withSpeed && <> · ≈ {monitorLive.estimatedMiB} {tr('МіБ')}</>}
+          </span>
+          <div className="monitor-live-actions">
+            <a className="button subtle" href={localized('/monitor', tr === translate)} onClick={e => follow(e, 'monitor')}>{tr('Відкрити')}</a>
+            <button type="button" className="button primary" onClick={monitorLive.stop}><Square size={12} aria-hidden="true" /> {tr('Зупинити')}</button>
+          </div>
+        </div>
+      </div>
+    )}
 
     {docked?<aside id="navigation" className="side-nav docked" aria-label={tr("Меню NetScope")}>{navigation}</aside>:
     <dialog id="navigation" ref={drawer} className="side-nav" aria-label={tr("Меню NetScope")}
@@ -458,85 +526,99 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
     <main id="main" data-section={tab} className="page" tabIndex={-1}>
       {!ready&&tab!==requested&&<Busy/>}
       {tab === 'overview' && (ready||tab===requested) && <>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({
+          '@context':'https://schema.org','@type':'WebSite',name:'NetScope',
+          url:'https://netscope.org.uk'+(tr===translate?'/en':'/'),inLanguage:['uk','en']
+        })}}/>
         <section id="ns-home">
-          <h1 className="sr-only">{tr('Моє підключення')}</h1>
-          <div className="home-hero">
-            <div className="home-map">
-            <HomeGlobe lat={identity?.lat} lon={identity?.lon} label={identity?.city}/>
-            <div className="copyblock">
-              <div className={'online'+(address&&!loadError?'':' pending')} role="status"><span className="pulse"/>
-                {tr(loading?'Визначаємо…':loadError?'Перевірка не вдалася':address?'Підключено до інтернету':identity?.scope==='local'?'Локальний доступ':'Адреса недоступна')}
-              </div>
-              <h2 className="label">{tr('Ваша IP-адреса')}</h2>
-              <div className="row">
-                <div className={'ip'+(!address||address.length>15?' long':'')}>{address||identity?.ip||(loading?'…':'—')}</div>
-                <button className="round copy" disabled={!address} aria-label={tr(copyLabel)} title={tr(copyLabel)} onClick={()=>address&&void copy(address,'IP скопійовано')}>
-                  {clipStatus==='IP скопійовано'?<Check/>:<Copy/>}
-                </button>
-              </div>
-              {clipStatus&&<small role="status">{tr(clipStatus)}</small>}
-              <div className="row meta">
-                <span><MapPin/>{[identity?.city,identity?.country].filter(Boolean).join(', ')||tr('Локація невідома')}</span>
-                <span><Wifi/>{networkName||tr('Провайдер невідомий')}</span>
-              </div>
-              {latency?.ms!=null&&<div className={'verdict-pill '+(latency.ms<45&&(latency.jitter??0)<15?'good':latency.ms<100?'ok':'warn')}>
-                <span className="verdict-dot"/>
-                {tr(latency.ms<45&&(latency.jitter??0)<15?'З’єднання швидке й стабільне':latency.ms<100?'З’єднання стабільне':'Підвищена затримка з’єднання')}
-              </div>}
-              <div className="row actions">
-                <a href="/speed" className="action" onClick={e=>{
-                  if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button!==0)return;
-                  e.preventDefault();
-                  setSpeed(null);
-                  setLaunchSpeed(true);
-                  navigate('speed');
-                }}><Gauge/>{tr===translate?'Start speed test':'Запустити тест швидкості'}</a>
-                <button className="link" aria-expanded={advanced} aria-controls="technical" onClick={()=>{
-                  expand(!advanced);try{localStorage.setItem('netscope-advanced',advanced?'0':'1')}catch{}
-                }}>{tr('Деталі')}<ChevronDown/></button>
-              </div>
-              <small className="traffic-note">{tr===translate?'Starts immediately. May use several GB of data.':'Тест почнеться одразу й може витратити кілька ГБ трафіку.'}</small>
-            </div>
-            </div>
-            <div className="facts" aria-live="polite">
+          <OverviewPanel profile={identity} city={cityLabel} follow={follow} monitorActive={monitorLive.running} stopMonitor={monitorLive.stop} facts={
+            <div data-nosnippet="" className="facts" aria-live="polite">
               <div className="fact"><Radio/><div><small>{tr('Пінг')}</small><b>{metric(latency?.ms)}</b></div></div>
               <div className="fact"><AudioLines/><div><small>{tr('Джитер')}</small><b>{metric(latency?.jitter)}</b></div></div>
               <div className="fact"><Globe2/><div><small>{tr('Протокол')}</small><b>{ipv4&&ipv6?'IPv4 + IPv6':ipv4?'IPv4':ipv6?'IPv6':'—'}</b></div></div>
               <div className="fact"><Network/><div><small>{tr('Мережа')}</small><b>{identity?.asn?'AS'+identity.asn:'—'}</b></div></div>
             </div>
-            {advanced&&<div className="more">
-              <div><small>IPv4</small>{ipv4||tr(v4.configured?'не вдалося перевірити':'не спостерігалася')}</div>
-              <div><small>IPv6</small>{ipv6||tr(v6.configured?'не вдалося перевірити':'не спостерігалася')}</div>
-              <div><small>{tr('Часовий пояс')}</small>{identity?.timezone||'—'}</div>
-              <a className="inline-button" href="/lookup" onClick={e=>follow(e,'lookup')}>{tr('Аналіз IP / Сайту')} ↗</a>
-              <button onClick={()=>document.getElementById('technical')?.scrollIntoView({behavior:'smooth',block:'start'})}>{tr('Показати технічні деталі')} ↓</button>
-            </div>}
-          </div>
-          <div className="row heading"><h2>{tr('Швидкі перевірки')}</h2>
-            <button className="link" onClick={()=>docked?go('tools'):showMenu()}>{tr('Усі інструменти')} <ArrowRight/></button></div>
-          <nav className="tiles" aria-label={tr('Швидкі інструменти')}>
-            <a href="/outages" className="tile" onClick={e=>follow(e,'outages')}><span className="row"><Activity/><ArrowUpRight/></span><b>{tr('Збої сервісів')}</b><small>{tr('Чи працюють популярні сайти?')}</small></a>
-            <a href="/monitor" className="tile" onClick={e=>follow(e,'monitor')}><span className="row"><ChartColumn/><ArrowUpRight/></span><b>{tr('Стабільність')}</b><small>{tr('Як змінюється затримка?')}</small></a>
-            <a href="/tools/privacy" className="tile" onClick={e=>follow(e,'tools/privacy')}><span className="row"><Fingerprint/><ArrowUpRight/></span><b>{tr('Приватність')}</b><small>{tr===translate?'Your IP, browser and VPN checks':'Ваш IP, браузер і перевірка VPN'}</small></a>
-          </nav>
-          <div className="row bottom">
-            <span>{tr('Затримка до NetScope')} · HTTP {latency&&' · '+latency.count+'/'+latency.attempts}
-            {latency&&!measuring&&latency.ms==null&&' · '+tr('Недостатньо відповідей')}</span>
-            <button className="refresh" disabled={loading||measuring} onClick={()=>{setClipStatus('');void load();void measure()}}><RefreshCw className={loading||measuring?'spin':''}/>{tr(measuring||loading?'Вимірюємо…':'Оновити виміри')}</button>
-          </div>
-          <small>{tr('Локація за IP приблизна. Дуги на глобусі ілюстративні.')} {identity?.geoSource?.includes('DB-IP')&&<a className="inline-button" href="https://db-ip.com/">IP Geolocation by DB-IP</a>}</small>
+          } details={<>
+            <div data-nosnippet="" className="network-info">
+              <h2>{tr('Мережеві деталі')}</h2>
+              <dl>
+                <div><dt>IPv4</dt><dd>{ipHidden&&ipv4?'•••.•••.•••.•••':ipv4||tr(loading||probing?'Визначаємо…':v4.configured?'не вдалося перевірити':'Не перевірено')}</dd></div>
+                <div><dt>IPv6</dt><dd>{ipHidden&&ipv6?'••••:••••:••••:••••':ipv6||tr(loading||probing?'Визначаємо…':v6.configured?'не вдалося перевірити':'Не перевірено')}</dd></div>
+                <div><dt>PTR</dt><dd>{ipHidden&&identity?.ptr?'•••':identity?.ptr||tr('Не вказано або недоступне')}</dd></div>
+                <div><dt>{tr('Часовий пояс')}</dt><dd>{identity?.timezone||'—'}</dd></div>
+              </dl>
+              <div className="row bottom">
+                <span role="status">{tr('Затримка до NetScope')} · HTTP {latency&&' · '+latency.count+'/'+latency.attempts}
+                  {latency&&!measuring&&latency.ms==null&&' · '+tr('Недостатньо відповідей')}</span>
+                <button className="refresh" disabled={measuring} onClick={()=>void measure()}><RefreshCw className={measuring?'spin':''}/>{tr(measuring?'Вимірюємо…':'Повторити вимір')}</button>
+              </div>
+          <small>{tr('Локація за IP приблизна. Дуги на глобусі ілюстративні.')} {identity?.geoSource?.includes('DB-IP')&&<a className="inline-button" href="https://db-ip.com/">IP Geolocation by DB-IP</a>}{identity&&identity.intel&&<> · <IntelSources profile={identity} en={tr===translate}/></>}</small>
+            </div>
+          </>}>
+            <div className={'online'+(address&&!loadError&&!loading?'':' pending')} role="status"><svg className="pulse" aria-hidden="true" viewBox="0 0 24 16" fill="none" stroke="currentColor"><path pathLength="1" d="M1 9H7L10 2L14 14L17 9H23"/></svg>
+              {tr(loading?'Визначаємо…':loadError?'Не вдалося визначити IP':identity?.scope==='local'?'Локальний доступ':!address?'Адреса недоступна':identity?.privacy.isVpn?'Можливе використання VPN':identity?.privacy.isProxy?'Ознаки проксі':identity?.privacy.isTor?'Вихідний вузол Tor':identity?.privacy.isHosting?'Мережа дата-центру':'Публічна IP-адреса')}
+            </div>
+            <h2 className="label">{tr('Ваша IP-адреса')}</h2>
+              <div className="row">
+                <div className={'ip'+(loading?' skeleton':address&&address.length>15&&!ipHidden?' long':'')}>{ipHidden && (address || identity?.ip) ? '•••.•••.•••.•••' : (address||identity?.ip||'—')}</div>
+                <button type="button" className="round copy" disabled={!address} aria-label={tr(copyLabel)} title={tr(copyLabel)} onClick={()=>address&&void copy(address,'IP скопійовано')}>
+                  {clipStatus==='IP скопійовано'?<Check/>:<Copy/>}
+                </button>
+                <button type="button" className="round copy" disabled={!address} aria-pressed={ipHidden} aria-label={tr(ipHidden?'Показати IP':'Приховати IP')} title={tr(ipHidden?'Показати IP':'Приховати IP')} onClick={()=>setIpHidden(v=>!v)}>
+                  {ipHidden?<EyeOff/>:<Eye/>}
+                </button>
+              </div>
+              {clipStatus&&<small className="copy-alert">{tr(clipStatus)}</small>}
+              <div className={loading?"row meta skeleton":"row meta"}>
+                <span><MapPin/>{cityLabel&&"≈ "}{[cityLabel,countryLabel].filter(Boolean).join(', ')||tr('Локація невідома')}</span>
+                <span><Wifi/>{networkName||tr('Провайдер невідомий')}</span>
+              </div>
+
+            <div className="row actions">
+              {loadError?<button className="action" onClick={()=>void load()}>{tr('Спробувати ще раз')}</button>:
+                <a href={localized('/speed',tr===translate)} className="action" onClick={e=>follow(e,'speed')}><Gauge/>{tr('Відкрити спідтест')}</a>}
+                <button className="link" aria-expanded={advanced} aria-controls="technical" onClick={()=>{
+                  const opening = !advanced;
+                  expand(opening);
+                  if(opening)requestAnimationFrame(()=>{
+                    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    document.getElementById('technical')?.scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'});
+                    techTabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({preventScroll:true});
+                  });
+                  try{localStorage.setItem('netscope-advanced',opening?'1':'0')}catch{}
+                }}>{tr('Деталі')}<ChevronDown/></button>
+              </div>
+
+            <div data-nosnippet="" className="row report-actions">
+              {identity&&<button onClick={openReport}><Clipboard/>{tr('Звіт для підтримки')}</button>}
+              {!loadError&&<button disabled={loading} onClick={()=>{setClipStatus('');void load()}}><RefreshCw/>{tr('Оновити IP')}</button>}
+              {loadError&&<span role="alert">{tr(loadError)}</span>}
+            </div>
+          </OverviewPanel>
         </section>
-        {loadError&&<Notice error>{tr(loadError)}</Notice>}
         {speed&&<Quality result={speed}/>}
-        <div id="technical" className="tech-collapse" data-open={advanced?'true':'false'} aria-hidden={!advanced}>
+        <div data-nosnippet="" id="technical" className="tech-collapse" data-open={advanced?'true':'false'} aria-hidden={!advanced}>
           <div className="tech-collapse-inner">
           {advanced&&<>
-          <div className="segment tech-tabs" role="tablist" aria-label={tr("Технічні деталі")}>
-            <button type="button" role="tab" aria-selected={techTab==='network'} aria-pressed={techTab==='network'} onClick={()=>setTechTab('network')}>{tr('Мережа й мапа')}</button>
-            <button type="button" role="tab" aria-selected={techTab==='privacy'} aria-pressed={techTab==='privacy'} onClick={()=>setTechTab('privacy')}>{tr('Приватність і VPN')}</button>
-            <button type="button" role="tab" aria-selected={techTab==='device'} aria-pressed={techTab==='device'} onClick={()=>setTechTab('device')}>{tr('Мій пристрій')}</button>
+          <div ref={techTabsRef} className="segment tech-tabs" role="tablist" aria-label={tr("Технічні деталі")} onKeyDown={e=>{
+            const order: ('network'|'privacy'|'device')[] = ['network','privacy','device'];
+            const idx = order.indexOf(techTab);
+            let nextIdx = -1;
+            if(e.key==='ArrowRight') nextIdx = (idx + 1) % order.length;
+            else if(e.key==='ArrowLeft') nextIdx = (idx + order.length - 1) % order.length;
+            else if(e.key==='Home') nextIdx = 0;
+            else if(e.key==='End') nextIdx = order.length - 1;
+            if(nextIdx >= 0){
+              e.preventDefault();
+              setTechTab(order[nextIdx]);
+              requestAnimationFrame(()=>techTabsRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx]?.focus());
+            }
+          }}>
+            <button type="button" id="tech-tab-network" role="tab" aria-selected={techTab==='network'} aria-controls="tech-panel" tabIndex={techTab==='network'?0:-1} onClick={()=>setTechTab('network')}>{tr('Мережа й мапа')}</button>
+            <button type="button" id="tech-tab-privacy" role="tab" aria-selected={techTab==='privacy'} aria-controls="tech-panel" tabIndex={techTab==='privacy'?0:-1} onClick={()=>setTechTab('privacy')}>{tr('Приватність і VPN')}</button>
+            <button type="button" id="tech-tab-device" role="tab" aria-selected={techTab==='device'} aria-controls="tech-panel" tabIndex={techTab==='device'?0:-1} onClick={()=>setTechTab('device')}>{tr('Мій пристрій')}</button>
           </div>
-          <div className="stack-grid tech-panel" key={techTab}>
+          <div id="tech-panel" role="tabpanel" aria-labelledby={'tech-tab-'+techTab} className="stack-grid tech-panel" key={techTab}>
             {techTab==='privacy'&&<Card className="detail-card">
               <div className="card-title">
                 <IconBox icon={privacyStatus === 'clean' ? ShieldCheck : ShieldAlert} color={privacyStatus === 'clean' ? 'mint' : 'amber'} />
@@ -566,7 +648,7 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
               </details>
               <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                 <button className="button" type="button" onClick={() => go('tools', 'privacy')}>{tr("Перевірити витоки IP та DNS")}</button>
-                <button className="button" type="button" disabled={dnsblLoading || !address} onClick={() => void checkOwnDnsbl()}>
+                <button className="button" type="button" disabled={dnsblLoading || !ipv4} onClick={() => void checkOwnDnsbl()}>
                   {tr(dnsblLoading ? 'Перевіряємо спам-бази…' : 'Перевірити IP у спам-базах')}
                 </button>
               </div>
@@ -654,26 +736,27 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
       </>}
 
       {tab === 'lookup' && <Lookup diagnostics={features.diagnostics} />}
-      {tab === 'tools' && <Tools diagnostics={features.diagnostics} mode={tool} onMode={mode=>go('tools',mode)} publicAddress={address} privacy={{addresses:[address,ipv4,ipv6],location:identity?.scope==="public"?locationLabel:"",device,loading}} />}
+      {tab === 'tools' && <Tools diagnostics={features.diagnostics} internetdb={features.internetdb} mode={tool} onMode={mode=>go('tools',mode)} publicAddress={address} privacy={{addresses:[address,ipv4,ipv6],location:identity?.scope==="public"?locationLabel:"",device,loading}} />}
       {(tab==='servers'||tab==='partner'||tab==='admin')&&<Lab canManage={features.admin} admin={tab==='admin'} key={tab} join={tab==='partner'}/>}
-      {tab === 'speed' && <Speed launch={launchSpeed} lab={features.lab} admin={features.admin} profile={identity} result={speed} onResult={setSpeed} />}
-      {visited && <div hidden={tab !== 'monitor'}><MonitorPanel /></div>}
+      {tab === 'speed' && <Speed lab={features.lab} admin={features.admin} profile={identity} profileLoading={loading} profileError={loadError} retryProfile={load} report={openReport} result={speed} onResult={setSpeed} monitorActive={monitorLive.running} stopMonitor={monitorLive.stop} follow={follow} />}
+      {visited && <div hidden={tab !== 'monitor'}><MonitorPanel onStateChange={handleMonitorState} /></div>}
       {tab === 'outages' && <InitialPanel initial={startTab === tab}><Outages radarEnabled={features.radar} /></InitialPanel>}
-      {tab === 'analytics' && <InitialPanel initial={startTab === tab}><Analytics topic={topic} profile={identity} result={speed} /></InitialPanel>}
+      {tab === 'analytics' && <InitialPanel initial={startTab === tab}><Analytics topic={topic} profile={speed?.profileKnown===false?null:identity} result={speed} initialSpeedData={initialSpeedData} /></InitialPanel>}
       {tab === 'calc' && <Calc section={calc} initialIp={address} />}
+      {tab==='speed'&&<SpeedGuide/>}
       <Guide page={activePath} follow={follow}/>
     </main>
 
     <footer className="site-footer">
       <div>
-        <span className="footer-brand"><Activity size={17} aria-hidden="true" /> NetScope 3.0</span>
-        <a href="/" onClick={e=>follow(e,'overview')}>{tr('Мій IP')}</a>
-        <a href="/monitor" onClick={e=>follow(e,'monitor')}>{tr('Стабільність')}</a>
-        <a href="/stats/ukraine" onClick={e=>follow(e,'analytics/ukraine')}>{tr('Швидкість в Україні')}</a>
-        <a href="/about">{tr===translate?'About us':'Про нас'}</a>
-        <a href="/guide">{tr===translate?'Network guide':'Мережевий посібник'}</a>
-        <a href={tr===translate?'/privacy?lang=en':'/privacy'}>{tr===translate?'Privacy':'Приватність'}</a>
-        <a href={tr===translate?'/terms?lang=en':'/terms'}>{tr===translate?'Terms of use':'Умови використання'}</a>
+        <span className="footer-brand"><Activity size={17} aria-hidden="true" /> NetScope 3.2</span>
+        <a href={localized('/',tr===translate)} onClick={e=>follow(e,'overview')}>{tr('Мій IP')}</a>
+        <a href={localized('/monitor',tr===translate)} onClick={e=>follow(e,'monitor')}>{tr('Стабільність')}</a>
+        <a href={localized('/stats/ukraine',tr===translate)} onClick={e=>follow(e,'analytics/ukraine')}>{tr('Швидкість в Україні')}</a>
+        <a href={localized('/about',tr===translate)}>{tr===translate?'About us':'Про нас'}</a>
+        <a href={localized('/guide',tr===translate)}>{tr===translate?'Network guide':'Мережевий посібник'}</a>
+        <a href={tr===translate?'/en/privacy':'/privacy'}>{tr===translate?'Privacy':'Приватність'}</a>
+        <a href={tr===translate?'/en/terms':'/terms'}>{tr===translate?'Terms of use':'Умови використання'}</a>
         <span>{tr(identity?.node || 'Мережевий аналізатор')}</span>
       </div>
     </footer>
@@ -685,7 +768,7 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
         ['outages','Збої',ShieldAlert],
         ['lookup','Пошук',Search],
       ] as const).map(([path,label,Icon])=>(
-        <a key={path} href={pathFor(path)} className={tab===path?'active':''}
+        <a key={path} href={localized(pathFor(path),tr===translate)} className={tab===path?'active':''}
           aria-current={tab===path?'page':undefined} onClick={e=>follow(e,path)}>
           <Icon size={19} aria-hidden="true"/><span>{tr(label)}</span>
         </a>
@@ -695,19 +778,19 @@ export function Dashboard({initial='overview'}:{initial?:string}={}) {
       </button>
     </nav>
 
-    <dialog ref={dialog} className="report-dialog" onClose={()=>setIncludeIp(false)}>
+    <dialog ref={dialog} className="report-dialog" onClose={()=>{setIncludeIp(false);freeze(null)}}>
       <div className="dialog-head">
-        <div><h2>{tr("Діагностичний звіт")}</h2><p className="muted">{tr("Перевірте дані перед копіюванням.")}</p></div>
+        <div><h2>{tr("Діагностичний звіт")}</h2><p className="muted">{tr("Перевірте дані перед копіюванням. Звіт містить провайдера, час і характеристики пристрою; IP вимкнено за замовчуванням.")}</p></div>
         <button className="button icon-button" aria-label={tr("Закрити звіт")} onClick={() => dialog.current?.close()}><X size={19} /></button>
       </div>
       <label className="check-label"><input type="checkbox" checked={includeIp} onChange={(event) => setIncludeIp(event.target.checked)} /> {tr(reportMode==='support'?'Включити IP-адресу':"Включити IP-адресу, PTR та результати DNSBL")}</label>
       <div className="segment" aria-label={tr("Формат звіту")}>
-        <button aria-pressed={reportMode==='support'} onClick={()=>setReportMode('support')}>{tr('Для підтримки')}</button>
+        <button aria-pressed={reportMode==='support'} onClick={()=>{setIncludeIp(false);setReportMode('support')}}>{tr('Для підтримки')}</button>
         <button aria-pressed={reportMode === 'text'} onClick={() => {if(reportMode==='support')setIncludeIp(false);setReportMode('text')}}>{tr("Текст")}</button>
         <button aria-pressed={reportMode === 'json'} onClick={() => {if(reportMode==='support')setIncludeIp(false);setReportMode('json')}}>JSON</button>
       </div>
-      <pre className="report-preview" tabIndex={0}>{buildReport()}</pre>
-      <button className="button primary" onClick={() => void copy(buildReport(), 'Звіт скопійовано')}><Copy size={17} /> {tr("Копіювати звіт")}</button>
+      <pre className="report-preview" tabIndex={0}>{preview}</pre>
+      <button className="button primary" onClick={() => void copy(preview, 'Звіт скопійовано')}><Copy size={17} /> {tr("Копіювати звіт")}</button>
       {clipStatus && <p className="muted clipboard-message" role="status">{tr(clipStatus)}</p>}
     </dialog>
   </>;

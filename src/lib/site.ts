@@ -28,15 +28,40 @@ export function pathFor(key:string){
  if(key==='overview')return '/';
  return Object.hasOwn(pages,key)?'/'+key.replace(/^analytics\//,'stats/'):'#'+key;
 }
+export function localized(path:string,en:boolean){
+ if(!path.startsWith('/'))return path;
+ const base=path.replace(/^\/en(?=\/|$)/,'')||'/';
+ return en?'/en'+(base==='/'?'':base):base;
+}
+export function alternates(path:string,en=false){
+ const languages={uk:origin+localized(path,false),en:origin+localized(path,true)};
+ return {canonical:en?languages.en:languages.uk,languages}
+}
 export function routeKey(path:string){
+ path=localized(path,false);
  return Object.keys(pages).find(key=>pathFor(key)===path);
+}
+export function pageMetadata(path:string,label:string,description:string,en=false,robots?:{index:boolean}){
+ const title=label+' · NetScope';
+ const alt=alternates(path,en);
+ return {
+  title,
+  description,
+  robots,
+  alternates:alt,
+  openGraph:{
+   title,
+   description,
+   url:alt.canonical,
+   siteName:'NetScope',
+   locale:en?'en_US':'uk_UA',
+   type:'website' as const,
+   images:[{url:origin+'/social.png',width:1200,height:630,alt:'NetScope — IP, DNS, Speed Test, Status'}]
+  },
+  twitter:{card:'summary_large_image' as const,title,description,images:[origin+'/social.png']}
+ };
 }
 export function metadataFor(key:string){
  const [label,description]=pages[key];
- const title=label+' · NetScope';
- const url=origin+pathFor(key);
- return {title,description,robots:['tools/ports','tools/ping'].includes(key)?{index:false}:undefined,alternates:{canonical:url},openGraph:{
-  title,description,url,siteName:'NetScope',locale:'uk_UA',type:'website' as const,
-  images:[{url:origin+'/social.png',width:1200,height:630,alt:'NetScope'}]
- },twitter:{card:'summary_large_image' as const,title,description,images:[origin+'/social.png']}};
+ return pageMetadata(pathFor(key),label,description,false,['tools/ports','tools/ping'].includes(key)?{index:false}:undefined);
 }

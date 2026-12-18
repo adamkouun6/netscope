@@ -26,7 +26,12 @@ try{
  await p.waitForTimeout(400);
  const fits=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('#ns-home .fact,#ns-home .ip,#ns-home .home-hero,#ns-home .tile')].every(e=>e.scrollWidth<=e.clientWidth+1)),'overflow '+width);
  await fits();
- const signature=()=>home.locator('canvas').evaluate(c=>c.toDataURL().slice(-9000));
+ const signature=()=>home.locator('canvas').evaluate(c=>{
+   const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+   let hash=0;
+   for(let i=0;i<pixels.length;i+=4)hash=Math.imul(hash^pixels[i],16777619);
+   return hash;
+ });
  const first=await signature();await p.waitForTimeout(400);
  assert.equal(first===await signature(),width===320);
  if(!live)await p.screenshot({path:'test-results/home-'+width+'.png'});

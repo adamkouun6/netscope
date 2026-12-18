@@ -4,14 +4,15 @@ export const MiB=1048576;
 export const modes={
   quick:{seconds:4,probes:7,cap:48},
   accurate:{seconds:10,probes:15,cap:256},
-  pro:{seconds:20,probes:30,cap:512},
+  pro:{seconds:20,probes:30,cap:2560},
   eco:{seconds:3,probes:5,cap:16},
   auto:{seconds:10,probes:10,cap:256},
   adaptive:{seconds:10,probes:12,cap:2560},
   gigabit:{seconds:10,probes:15,cap:2560}
 } satisfies Record<SpeedMode,{seconds:number;probes:number;cap:number}>;
 
-export const initialBudget=(mode:SpeedMode)=>mode==='adaptive'?512:modes[mode].cap;
+// Time-based by default: the engine forecasts each direction from measured speed, so the cap only guards extremes.
+export const initialBudget=(mode:SpeedMode)=>modes[mode].cap;
 export const modeNames={adaptive:'Адаптивний',auto:'Автоматичний',eco:'Економний',quick:'Швидкий',accurate:'Точний',pro:'Професійний',gigabit:'Gigabit Pro'};
 export function distribution(samples:number[]){
  if(samples.length<8)return;

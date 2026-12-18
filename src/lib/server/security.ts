@@ -1,4 +1,5 @@
 import { Resolver } from 'node:dns/promises';
+import { torExit } from '../../../services/intel/data.mjs';
 import type { DnsblItem, DnsblResult, MacLookupResult, PrivacyFlags } from '@/lib/contracts';
 import { ApiFailure, cached, canonicalIp, observed, publicIp, saveCache, upstreamText } from './base';
 
@@ -27,6 +28,9 @@ let torSetCache: { ips: Set<string>; expiresAt: number } | null = null;
 
 export async function isTorExitNode(ip: string): Promise<boolean> {
   if (!publicIp(ip)) return false;
+  // Prefer the hourly local copy kept by intel-sync; fall back to a cached live fetch.
+  const local = torExit(ip);
+  if (local !== null) return local;
   if (torSetCache && torSetCache.expiresAt > Date.now()) {
     return torSetCache.ips.has(ip);
   }

@@ -26,7 +26,7 @@
     redir @www https://netscope.org.uk{uri} 308
     redir @plain https://netscope.org.uk{uri} 308
     header {
-      Strict-Transport-Security "max-age=2592000"
+      Strict-Transport-Security "max-age=15552000"
       -X-Powered-By
       -X-NetDiag-Client-IP
     }

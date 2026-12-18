@@ -7,10 +7,48 @@ export function dnsblSummary(result: DnsblResult,en=false) {
   return [hits,coverage,unavailable?(en?'Unavailable · ':'Недоступно · ')+unavailable:''].filter(Boolean).join(' · ');
 }
 
+import ipaddr from 'ipaddr.js';
+
+function validProfile(p: any): boolean {
+  if (!p || !['public','local','unavailable'].includes(p.scope)) return false;
+  if (p.ip == null ? p.scope==='public'||p.family!=null :
+    typeof p.ip!=='string'||!ipaddr.isValid(p.ip)||p.family!==(ipaddr.IPv4.isValid(p.ip)?4:6)) return false;
+  const record=(v:unknown)=>!!v&&typeof v==='object'&&!Array.isArray(v);
+  return record(p.probes) && ['v4','v6'].every(key=>p.probes[key]===null||/^https:\/\//.test(p.probes[key])) &&
+    record(p.requestHeaders)&&Object.values(p.requestHeaders).every(v=>typeof v==='string') &&
+    Array.isArray(p.privacy?.reasons)&&p.privacy.reasons.every((v:unknown)=>typeof v==='string') &&
+    ['city','region','country','countryCode','organization','isp','timezone','ptr','networkType','geoSource','postal','node','currency','callingCode','utcOffset'].every(k=>p[k]==null||typeof p[k]==='string') &&
+    ['asn','lat','lon'].every(k=>p[k]==null||Number.isFinite(p[k]));
+}
+
+function localizedApiError(status: number, raw?: unknown): string {
+  const message = typeof raw === 'string' ? raw.trim() : '';
+  const known: Record<string, string> = {
+    'Unavailable': 'Сервіс тимчасово недоступний. Спробуйте ще раз за хвилину.',
+    'Service Unavailable': 'Сервіс тимчасово недоступний. Спробуйте ще раз за хвилину.',
+    'Origin required': 'Запит відхилено перевіркою джерела.',
+    'Local measurements disabled': 'Локальні вимірювання вимкнено на цьому сервері.',
+    'Too many requests': 'Забагато запитів. Спробуйте трохи пізніше.',
+  };
+  if (message && Object.hasOwn(known, message)) return known[message];
+  if (message) return message;
+  if (status === 429) return 'Забагато запитів. Спробуйте трохи пізніше.';
+  if (status === 403) return 'Запит відхилено сервером.';
+  if (status === 404) return 'Запитаний ресурс не знайдено.';
+  if (status >= 500) return 'Сервіс тимчасово недоступний. Спробуйте ще раз за хвилину.';
+  return 'Запит не вдалося завершити.';
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/${path}`, { ...init, cache: init?.cache ?? ((!init?.method||init.method==='GET')&&/^(outages|service-map|incident-map|speed-community)(\?|$)/.test(path)?'default':'no-store'), signal: init?.signal ?? AbortSignal.timeout(26_000) });
-  const value = await response.json();
-  if (!response.ok) throw new Error(value?.error || 'Запит не вдалося завершити.');
+  let value;
+  try { value = await response.json(); }
+  catch(error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Error('Сервер повернув некоректну відповідь.');
+  }
+  if(response.ok && path==='identity' && !validProfile(value)) throw new Error('Сервер повернув некоректну відповідь.');
+  if (!response.ok) throw new Error(localizedApiError(response.status, value?.error));
   return value as T;
 }
 
@@ -67,14 +105,20 @@ export async function quickLatency(signal?:AbortSignal, short=false) {
 
 import {adaptiveBytes,distribution,steady,chunkSize,idleStats,loadedGrade,score,modes,MiB} from './performance';
 import type {Direction,SpeedMode} from './contracts';
-import {selectNode,probeUpload} from './node-selection';
+import {selectNode,probeDownload,probeUpload,uploadProbeMiB,type ProbeUsage} from './node-selection';
 import {latencyV3,runPool,ramp,phaseBudget,estimate,type Point,type Grow} from './speed-v3';
 import {downloadShared} from './shared-download';
 
 export const speedStages = ['Початкова затримка', 'Завантаження', 'Віддача'] as const;
 export type SpeedProgress={ping?:number;download?:number;stage:number;currentMbps:number;failedAt?:number[];samples:number[];latency?:(number|null)[]};
-export async function compareNodes(signal:AbortSignal,options?:Parameters<typeof selectNode>[3]){
- return selectNode(signal,(id,stop)=>latencySample(stop,id),undefined,{...options,upload:options?.eco?undefined:probeUpload});
+export async function compareNodes(signal:AbortSignal,options?:Parameters<typeof selectNode>[3],usage?:ProbeUsage){
+ return selectNode(signal,(id,stop)=>latencySample(stop,id),(id,stop)=>probeDownload(id,stop,usage),{
+   ...options,upload:options?.eco?undefined:async(id,stop)=>{
+     const rate=await probeUpload(id,stop);
+     if(usage&&rate!==null)usage.upload+=uploadProbeMiB*MiB;
+     return rate;
+   }
+ });
 }
 
 function sendUpload(url:string,body:Blob,signal:AbortSignal,token:string,id:NodeId,progress:(bytes:number)=>void){
@@ -161,7 +205,7 @@ export async function runSpeed(onProgress:(progress:SpeedProgress)=>void,signal:
      if(ms<=points.at(-1)!.ms)return;
      points.push({ms,bytes});
      if(stop.aborted||start+ms>=deadline)return;
-     if(mode==='adaptive'&&ms>=1500&&bytes>0){
+     if((mode==='adaptive'||mode==='pro')&&ms>=1500&&bytes>0){
        const forecast=phaseBudget(bytes,ms,plan.seconds,hardLimit);
        const floor=Math.min(hardLimit,64*MiB);
        budget=Math.max(reserved,bytes,calibrated?budget:floor,forecast);
@@ -226,7 +270,8 @@ export async function runSpeed(onProgress:(progress:SpeedProgress)=>void,signal:
        }
        if(!done)throw Error('Отримано неповні тестові дані.');
        const elapsed=performance.now()-t;
-       const max=id==='cloud'&&down?24*MiB:server?8*MiB:4*MiB;
+       // Cloudflare can reject larger adaptive downloads with HTTP 403.
+       const max=server?8*MiB:4*MiB;
        size=down&&id==='kyiv'?share:
           Math.max(unit,Math.round(chunkSize(done,elapsed,max)/unit)*unit);
        if(!down&&performance.now()+Math.max(50,elapsed*size/done)>deadline){
@@ -277,7 +322,7 @@ export async function runSpeed(onProgress:(progress:SpeedProgress)=>void,signal:
  if(v3){await new Promise(resolve=>setTimeout(resolve,500));signal.throwIfAborted()}
  const ul=await phase(2);
  const result:SpeedResult={
-   version,...stats,observedAt:new Date().toISOString(),serverId:id,node:session.node,external:!!server&&!override,mode,streams,interrupted,
+   version,uploadConfirmation:!server||nodeCity(id)?'body':id==='cloud'?'header':'status',...stats,observedAt:new Date().toISOString(),serverId:id,node:session.node,external:!!server&&!override,mode,streams,interrupted,
    stages:[dl.stageData,ul.stageData],
    ...(v3?{dynamic,meanDownload:dl.stageData.mean,meanUpload:ul.stageData.mean,
       streams:Math.max(dl.stageData.parallel!,ul.stageData.parallel!)}:{}),

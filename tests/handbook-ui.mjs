@@ -35,10 +35,12 @@ try{
  await page.waitForURL('**/guide#dns');
  await page.locator('#mbps').press('ArrowRight');
  assert.match(await page.locator('output').innerText(),/110/);
- await page.getByRole('button',{name:'EN'}).click();
+ await page.getByRole('link',{name:'EN'}).click();
+ await page.waitForURL('**/en/guide');
  await page.getByText('Network guide',{exact:true}).first().waitFor();
+ assert.equal(await page.locator('meta[property="og:locale"]').getAttribute('content'),'en_US');
  assert.doesNotMatch(await page.locator('main').innerText(),/[а-яіїєґ]/i);
- await page.locator('header a[href="/about"]').click();
+ await page.locator('header a[href="/en/about"]').click();
  await page.getByText(/One person is behind/).waitFor();
  console.log('Handbook passed');
 }finally{await browser?.close();app.kill()}

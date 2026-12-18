@@ -1,18 +1,18 @@
-.lab{display:grid;gap:22px;min-width:0}
+.lab{display:grid;gap:24px;min-width:0}
 .lab .hero{margin-bottom:0;flex-wrap:wrap;gap:16px}
-.lab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,385px),1fr));gap:22px}
-.lab .detail-card,.lab form{display:flex;flex-direction:column;gap:15px;min-width:0;margin:0;overflow-wrap:anywhere}
-.lab .detail-card h2{display:flex;align-items:center;gap:10px;margin:0}
+.lab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,385px),1fr));gap:24px}
+.lab .detail-card,.lab form{display:flex;flex-direction:column;gap:16px;min-width:0;margin:0;overflow-wrap:anywhere}
+.lab .detail-card h2{display:flex;align-items:center;gap:8px;margin:0}
 .lab .tele-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.lab-actions,.lab-overview{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.lab-actions .button{min-height:36px;font-size:.82rem;padding:8px 11px}
+.lab-actions,.lab-overview{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lab-actions .button{min-height:36px;font-size:.82rem;padding:8px 12px}
 .lab-overview{justify-content:space-between;font-size:.91rem;border-bottom:1px solid var(--border);padding-bottom:16px}
 .lab-plot{display:block;width:100%;height:78px}
-.lab .progress{width:100%;display:block;margin:0 0 6px;height:6px;accent-color:var(--action)}
+.lab .progress{width:100%;display:block;margin:0 0 8px;height:6px;accent-color:var(--action)}
 .lab form label{display:block;font-size:.91rem}
-.lab form input:not([type=checkbox]),.lab form select{display:block;margin-top:6px;width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface-raised);color:var(--text)}
+.lab form input:not([type=checkbox]),.lab form select{display:block;margin-top:8px;width:100%;padding:8px;border-radius:10px;border:1px solid var(--border);background:var(--surface-raised);color:var(--text)}
 .lab form input[type=checkbox]{width:auto;vertical-align:middle;accent-color:var(--action)}
 .lab .button{align-self:flex-start}
 .lab .hero a{align-self:center}
 .lab .detail-card p{line-height:1.6}
-.lab select{max-width:100%;padding:7px;border-radius:8px;color:var(--text);background:var(--surface-raised);border:1px solid var(--border)} .lab .table-wrap{max-width:100%;overflow:auto}.lab .table-wrap td,.lab .table-wrap th{white-space:nowrap;padding:10px 8px}.lab .table-wrap table{width:100%}
+.lab select{max-width:100%;padding:8px;border-radius:8px;color:var(--text);background:var(--surface-raised);border:1px solid var(--border)} .lab .table-wrap{max-width:100%;overflow:auto}.lab .table-wrap td,.lab .table-wrap th{white-space:nowrap;padding:8px 8px}.lab .table-wrap table{width:100%}

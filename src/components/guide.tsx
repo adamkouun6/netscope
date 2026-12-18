@@ -1,3 +1,4 @@
+import {localized} from '@/lib/site';
 import {pages,pathFor} from '@/lib/site';
 import {useTranslator,translate} from './language';
 
@@ -32,9 +33,9 @@ export function Guide({page,follow}:{page:string;follow:(e:React.MouseEvent<HTML
  if(!tips[page])return null;
  const related=page.startsWith('analytics/')?['analytics/ukraine','analytics/providers','speed']:page.startsWith('tools/')||page.startsWith('calc/')||page==='lookup'?['lookup','tools/dns','overview']:['speed','monitor','outages'];
  return <section className="guide">
-   <h2>{tr(pages[page][0])}</h2>
-   {tr!==translate&&<p>{pages[page][1]}</p>}
+   <h2>{page==='overview'?(tr===translate?'Understanding your IP address':'Що означає ваша IP-адреса'):tr(pages[page][0])}</h2>
+   <p>{tr(pages[page][1])}</p>
    <p>{tr(tips[page])}</p>
-   <div className="badge-row">{related.filter(k=>k!==page).map(k=><a key={k} className="inline-button" href={pathFor(k)} onClick={e=>follow(e,k)}>{tr(pages[k][0])} ↗</a>)}</div>
+   <div className="badge-row">{related.filter(k=>k!==page).map(k=><a key={k} className="inline-button" href={localized(pathFor(k),tr===translate)} onClick={e=>follow(e,k)}>{tr(pages[k][0])} ↗</a>)}</div>
  </section>
 }

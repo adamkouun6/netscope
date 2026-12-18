@@ -9,5 +9,6 @@ export function capabilities(env,host){
     diagnostics: !!env.DIAGNOSTIC_HOSTS?.trim(),
     radar: !!env.CLOUDFLARE_RADAR_TOKEN?.trim(),
     dnsProbe: !!(env.REDIS_URL && env.DNS_PROBE_ZONE?.trim()),
+    internetdb: env.INTERNETDB !== '0',
   };
 }

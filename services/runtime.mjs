@@ -8,11 +8,6 @@ export function policy(env,html){
     if(!match[2]||/\bsrc=/.test(match[1]))continue;
     hashes.add("'sha256-"+createHash('sha256').update(match[2].replaceAll('\r\n','\n')).digest('base64')+"'");
   }
-  // Automatic RUM uses both the plain URL and a version suffix under /beacon.min.js/.
-  if(env.PUBLIC_ORIGIN==='https://netscope.org.uk'&&env.NET_SCOPE_MODE==='public'){
-    hashes.add('https://static.cloudflareinsights.com/beacon.min.js');
-    hashes.add('https://static.cloudflareinsights.com/beacon.min.js/');
-  }
   const allowed=new Set(['https://speed.org.ua','https://speedtest.hosting.in.ua','https://speed.cloudflare.com',
     ...['fra','ams','lon'].map(city=>'https://'+city+'.speedtest.clouvider.net')]);
   for(const [key,value] of Object.entries(env)){

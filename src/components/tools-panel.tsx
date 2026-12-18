@@ -33,7 +33,7 @@ function useOptions() {
 
 type PrivacyInfo={addresses:(string|null)[];location:string;device:ClientDeviceInfo|null;loading:boolean};
 
-export default function ToolsPanel({ diagnostics, mode, onMode, publicAddress, privacy }: { privacy:PrivacyInfo; diagnostics:boolean;mode: ToolMode; onMode: (mode: ToolMode) => void; publicAddress: string | null }) {
+export default function ToolsPanel({ diagnostics, internetdb = false, mode, onMode, publicAddress, privacy }: { privacy:PrivacyInfo; diagnostics:boolean; internetdb?:boolean;mode: ToolMode; onMode: (mode: ToolMode) => void; publicAddress: string | null }) {
   const tr=useTranslator();
   if(mode==='privacy')return <PrivacyTools info={privacy}/>;
   return <>
@@ -50,12 +50,52 @@ export default function ToolsPanel({ diagnostics, mode, onMode, publicAddress, p
         </button>
       ))}
     </div>
+    {internetdb&&mode==='ports'&&<Exposure />}
     {!diagnostics&&(mode==='ports'||mode==='ping')&&<Notice>{tr('На цьому сервері активні перевірки не налаштовані.')}</Notice>}
     {diagnostics&&mode === 'ports' && <PortScanner publicAddress={publicAddress} />}
     {diagnostics&&mode === 'ping' && <PingAndTrace />}
     {mode === 'dns' && <DnsAndPropagation />}
 
   </>;
+}
+
+type ExposureResult = { ip: string; found: boolean; ports: number[]; hostnames: string[]; tags: string[]; vulns: string[]; observedAt: string };
+
+/** Passive view of the visitor's own IP from Shodan InternetDB. Runs only after an explicit click. */
+function Exposure() {
+  const tr=useTranslator();
+  const en=tr===translate;
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState('');
+  const [result,setResult]=useState<ExposureResult|null>(null);
+  async function check(){
+    setLoading(true);setError('');setResult(null);
+    try{setResult(await api<ExposureResult>('exposure',post()))}
+    catch(failure){setError(userMessage(failure))}
+    finally{setLoading(false)}
+  }
+  return <Card className="detail-card">
+    <div className="card-title"><IconBox icon={Radar}/><h2>{en?'What the internet sees on your address':'Що бачить інтернет на вашій адресі'}</h2></div>
+    <p className="muted">{en
+      ? 'Open ports, host names and known vulnerabilities that Shodan found on your public IP. NetScope does not scan anything itself. Your IP is sent to Shodan (USA) only when you press the button; the data is updated weekly.'
+      : 'Відкриті порти, імена хостів і відомі вразливості, які Shodan знайшов на вашій публічній IP-адресі. NetScope сам нічого не сканує. IP-адреса надсилається до Shodan (США) лише після натискання кнопки; дані оновлюються щотижня.'}</p>
+    <div className="tele-row"><button className="button primary" disabled={loading} onClick={()=>void check()}>{loading?(en?'Checking…':'Перевіряємо…'):(en?'Check with Shodan InternetDB':'Перевірити через Shodan InternetDB')}</button></div>
+    {loading&&<Busy label={en?'Asking Shodan…':'Запитуємо Shodan…'}/>}
+    {error&&<Notice error>{tr(error)}</Notice>}
+    {result&&(!result.found||(!result.ports.length&&!result.vulns.length)
+      ? <Notice>{en?`Shodan sees no open ports on ${result.ip}.`:`Shodan не бачить відкритих портів на ${result.ip}.`}{result.ip.includes(':')?(en?' Coverage of IPv6 addresses is limited.':' Покриття IPv6-адрес обмежене.'):''}</Notice>
+      : result&&<>
+        <p className="result-meta">{result.ip} · {displayDate(result.observedAt)}</p>
+        <dl className="facts-list">
+          <div><dt>{en?'Open ports':'Відкриті порти'}</dt><dd>{result.ports.join(', ')||'—'}</dd></div>
+          {result.hostnames.length>0&&<div><dt>{en?'Host names':'Імена хостів'}</dt><dd>{result.hostnames.join(', ')}</dd></div>}
+          {result.tags.length>0&&<div><dt>{en?'Tags':'Позначки'}</dt><dd>{result.tags.join(', ')}</dd></div>}
+          <div><dt>{en?'Known vulnerabilities (CVE)':'Відомі вразливості (CVE)'}</dt><dd>{result.vulns.length?result.vulns.map((v,i)=><span key={v}>{i?', ':''}<a href={'https://nvd.nist.gov/vuln/detail/'+v} target="_blank" rel="noreferrer">{v}</a></span>):'—'}</dd></div>
+        </dl>
+        {result.vulns.length>0&&<Notice>{en?'Shodan matches CVEs by software version; a listed vulnerability may already be patched. Check the device or service on that port.':'Shodan зіставляє CVE за версією програми, тож вразливість може бути вже виправлена. Перевірте пристрій або службу на цьому порту.'}</Notice>}
+      </>)}
+    <p className="muted"><small>{en?'Data':'Дані'}: <a href="https://internetdb.shodan.io/" target="_blank" rel="noreferrer">Shodan InternetDB</a></small></p>
+  </Card>;
 }
 
 function PortScanner({ publicAddress }: { publicAddress: string | null }) {
@@ -472,14 +512,14 @@ function PrivacyTools({info}: {info:PrivacyInfo}) {
     </div></div>
     <Card className="detail-card">
       <h2>{t('Що видно зараз','What’s visible now')}</h2>
-      <dl className="privacy-facts">{facts.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <div data-nosnippet=""><dl className="privacy-facts">{facts.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></div>
       <p className="muted">{t('За IP можна приблизно визначити місто або регіон. Точну домашню адресу так дізнатися не можна. З увімкненим VPN тут зазвичай видно адресу його сервера.','An IP can suggest a city or region, but cannot pinpoint your home address. With a VPN on, you usually see its server’s address here.')}</p>
     </Card>
     <h2 className="privacy-next">{t('Перевірки за вашим вибором','Optional checks')}</h2>
     <p className="muted">{t('Запускайте кожну перевірку окремо. Якщо ви щойно змінили VPN, оновіть сторінку, щоб порівняти актуальні адреси.','Run each check separately. If you just switched VPNs, reload the page to compare current addresses.')}</p>
     {loadError&&<Notice error>{t('Не вдалося завантажити перевірки. Оновіть сторінку.','Could not load the checks. Reload this page.')}</Notice>}
     {!data&&!loadError&&<Busy/>}
-    {data&&<div className="privacy-grid">
+    {data&&<div data-nosnippet="" className="privacy-grid">
       <Card className="detail-card">
         <div className="card-title"><IconBox icon={ShieldCheck}/><h2>{t('Чи видно іншу IP-адресу?','Is another IP visible?')}</h2></div>
         <p className="muted">{t('Браузер використовує WebRTC для відеодзвінків. Перевіримо, які адреси він показує сайту, і порівняємо їх із вашою публічною IP-адресою.','Browsers use WebRTC for video calls. We’ll compare the addresses your browser shares with your public IP.')}</p>

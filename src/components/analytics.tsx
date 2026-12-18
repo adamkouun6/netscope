@@ -1,5 +1,6 @@
 'use client';
-import {useTranslator,locale} from './language';
+import {useTranslator,locale,translate} from './language';
+import {localized} from '@/lib/site';
 import {useEffect,useState} from 'react';
 import {ArrowUpRight,ArrowUpDown,ChevronRight,ChevronLeft,Search} from 'lucide-react';
 import {matchText,ranking,minimumTests,type Mode,type Dataset} from '@/lib/analytics';
@@ -10,6 +11,7 @@ import type {Identity,SpeedResult} from '@/lib/contracts';
 import {quarterLabel} from '@/lib/compare';
 
 import dynamic from 'next/dynamic';
+const BackboneAtlas=dynamic(()=>import('./backbone-atlas'),{loading:()=> <Busy/>});
 const RegionChart=dynamic(()=>import('./region-chart'),{loading:()=> <div className="skeleton" style={{aspectRatio:'1000 / 680'}} aria-hidden="true"/>});
 import {Card,Busy,Notice} from './ui';
 
@@ -23,9 +25,9 @@ const tables:Record<string,{cols:string[];note:string;url:string;source:string}>
 };
 const pageSize=20;
 const num=(v:number)=>v.toLocaleString(locale(),{maximumFractionDigits:2});
-function useFile<T>(key:string){
+function useFile<T>(key:string, initial?: T | null){
   const tr=useTranslator();
-  const [data,set]=useState<{key:string;value:T}>();
+  const [data,set]=useState<{key:string;value:T}|undefined>(() => initial ? { key, value: initial } : undefined);
   const [error,fail]=useState(false);
   const [version,retry]=useState(0);
   useEffect(()=>{
@@ -37,10 +39,11 @@ function useFile<T>(key:string){
       .catch(()=>{if(!ac.signal.aborted)fail(true);});
     return ()=>ac.abort();
   },[key,version]);
-  return {data:data?.key===key?data.value:null,loading:error?<Notice error>{tr("Не вдалося отримати таблицю.")} <button onClick={()=>retry(v=>v+1)}>{tr("Повторити")}</button></Notice>:<div className="data-loading"><Busy/></div>};
+  const current = data?.key === key ? data.value : (initial ?? null);
+  return {data: current, loading: error && !current ? <Notice error>{tr("Не вдалося отримати таблицю.")} <button onClick={()=>retry(v=>v+1)}>{tr("Повторити")}</button></Notice> : <div className="data-loading"><Busy/></div>};
 }
 
-function Table({cols,rows,order,onSort,descending}:{cols:string[];rows:(string|number)[][];order?:number;onSort?:(i:number)=>void;descending?:boolean}) {
+function Table({cols,rows,order,onSort,descending,caption}:{cols:string[];rows:(string|number)[][];order?:number;onSort?:(i:number)=>void;descending?:boolean;caption?:string}) {
   const tr=useTranslator();
   const [query,search]=useState('');
   const [page,go]=useState(0);
@@ -52,13 +55,13 @@ function Table({cols,rows,order,onSort,descending}:{cols:string[];rows:(string|n
       <label><Search size={16}/><input type="search" aria-label={tr("Пошук у таблиці")} placeholder={tr("Пошук у таблиці")} value={query} onChange={e=>{search(e.target.value);go(0);}}/></label>
       <span>{num(found.length)} {tr("з")} {num(rows.length)}</span>
     </div>
-    <div className="table-wrap"><table>
+    <div className="table-wrap" tabIndex={0} role="region" aria-label={tr(caption ?? "Таблиця даних")}><table>
       <thead><tr>{cols.map((c,i)=><th key={c} aria-sort={order===i?(descending?'descending':'ascending'):undefined}>
         {onSort?<button onClick={()=>{onSort(i);go(0);}}>{tr(c)} {order===i?(descending?'↓':'↑'):<ArrowUpDown size={12}/>}</button>:tr(c)}
       </th>)}</tr></thead>
       <tbody>{found.slice(current*pageSize,(current+1)*pageSize).map((row,j)=>
         <tr key={j} className={/Україна · UA|^\.ua$|^\.укр /.test(row.join(' '))||row.includes('.ua')?'native-row':''}>{row.map((v,i)=>
-          <td key={i}>{tr(typeof v==='number'?num(v):v)}</td>)}</tr>)}</tbody>
+          <td key={i}>{typeof v==='string'&&/^AS\d{1,10}$/.test(v)?<a href={localized('/asn/'+v.slice(2),tr===translate)}>{v}</a>:tr(typeof v==='number'?num(v):v)}</td>)}</tr>)}</tbody>
     </table></div>
     {!found.length&&<p className="muted">{tr("Нічого не знайдено. Спробуйте інший запит.")}</p>}
     {pages>1&&<div className="stats-pages">
@@ -97,9 +100,9 @@ function Reference({topic}:{topic:Topic}){
   </>;
 }
 
-function SpeedRanking({global}:{global:boolean}){
+function SpeedRanking({global, initialSpeedData}:{global:boolean; initialSpeedData?: Dataset | null}){
   const tr=useTranslator();
-  const {data,loading}=useFile<Dataset>('speed');
+  const {data,loading}=useFile<Dataset>('speed', initialSpeedData);
   const [mode,choose]=useState<Mode>('fixed');
   const [city,cities]=useState(false);
   const [metric,by]=useState(1);
@@ -154,14 +157,15 @@ function UpdateState(){
  const cleanProviders=data?.providers?.replace(/\s*\(HTTP \d+\)/g,'');
  return data?.checked?<p className="muted"><strong>{state}</strong> · {tr("Перевірено")} {new Date(data.checked).toLocaleString(locale())} · Ookla — {tr(data.speed)} · SpeedGeo — {tr(cleanProviders)}</p>:null;
 }
-export default function Analytics({profile,result,topic}:{topic:Topic;profile:Identity|null;result:SpeedResult|null}){
+export default function Analytics({profile,result,topic,initialSpeedData}:{topic:Topic;profile:Identity|null;result:SpeedResult|null;initialSpeedData?:Dataset|null}){
   const tr=useTranslator();
   const current=menu.find(([id])=>id===topic)!;
   return <><div className="hero"><div><h1>{tr(current[1])}</h1><p>{tr("Україна та світ · рейтинги швидкості, мережі й вебтехнології")}</p></div></div>
+      {topic==='atlas'&&<BackboneAtlas/>}
       <Card className="detail-card stats-card">
         <div className="tele-row"><h2>{tr("Аналітика інтернету")}</h2>{(topic==='ukraine'||topic==='global')&&<span className="badge">Ookla Open Data</span>}</div>
         {topic==='providers'&&<div className="provider-update"><UpdateState/></div>}
-        {topic==='compare'?<Comparison profile={profile} result={result}/>:topic==='providers'?<ProviderPanel/>:topic==='ukraine'||topic==='global'?<SpeedRanking key={topic} global={topic==='global'}/>:<Reference key={topic} topic={topic}/>}
+        {topic==='compare'?<Comparison profile={profile} result={result}/>:topic==='providers'?<ProviderPanel/>:topic==='ukraine'||topic==='global'?<SpeedRanking key={topic} global={topic==='global'} initialSpeedData={initialSpeedData}/>:<Reference key={topic} topic={topic}/>}
       {['ukraine','global','compare'].includes(topic)&&<UpdateState/>}
       </Card>
     </>;
