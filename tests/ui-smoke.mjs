@@ -19,6 +19,7 @@ try{
  const btn=name=>page.getByRole('button',{name,exact:true});
  await page.locator('.meter-gear').click();
  await btn('До NetScope').click();
+ await page.getByText('Розширені налаштування',{exact:true}).click();
  await btn('Повний · 10 с').click();
  await btn('Готово').click();
  await btn('Почати тест швидкості').click();
