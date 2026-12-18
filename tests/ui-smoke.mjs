@@ -10,7 +10,7 @@ try{
  const root='http://127.0.0.1:3019/';
  await page.goto(root+'privacy');
  await page.getByRole('heading',{level:1,name:'Приватність'}).waitFor();
- await page.getByRole('button',{name:'EN · Switch to English'}).click();
+ await page.getByRole('link',{name:'EN',exact:true}).click();
  await page.getByRole('heading',{level:1,name:'Privacy'}).waitFor();
  await page.goto(root+'#servers');
  await page.getByRole('button',{name:'Запустити симуляцію'}).waitFor();
