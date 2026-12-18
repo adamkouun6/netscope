@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NetScope</string>
+    <string name="tile_firewall">NetScope Firewall</string>
+    <string name="tab_overview">Overview</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_journal">Journal</string>
+    <string name="tab_tests">Tests</string>
+    <string name="tab_more">More</string>
+    <string name="firewall_active">Firewall active</string>
+    <string name="firewall_standby">Firewall on standby</string>
+    <string name="firewall_off">Firewall off</string>
+    <string name="action_enable">Enable</string>
+    <string name="action_back">Back</string>
+</resources>

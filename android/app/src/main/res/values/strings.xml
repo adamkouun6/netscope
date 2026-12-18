@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NetScope</string>
+    <string name="tile_firewall">NetScope Фаєрвол</string>
+    <string name="tab_overview">Огляд</string>
+    <string name="tab_apps">Програми</string>
+    <string name="tab_journal">Журнал</string>
+    <string name="tab_tests">Тести</string>
+    <string name="tab_more">Ще</string>
+    <string name="firewall_active">Фаєрвол активний</string>
+    <string name="firewall_standby">Фаєрвол у режимі очікування</string>
+    <string name="firewall_off">Фаєрвол вимкнено</string>
+    <string name="action_enable">Увімкнути</string>
+    <string name="action_back">Назад</string>
+</resources>

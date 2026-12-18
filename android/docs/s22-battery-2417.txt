@@ -1,0 +1,156 @@
+waiting
+idle_start 102392.82
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3888
+  temperature: 317
+  current now: -480
+idle_1 102402.96
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3888
+  temperature: 317
+  current now: -480
+idle_2 102413.01
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3893
+  temperature: 314
+  current now: -165
+idle_3 102423.09
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3893
+  temperature: 314
+  current now: -165
+idle_4 102433.18
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3893
+  temperature: 314
+  current now: -165
+idle_5 102443.28
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3882
+  temperature: 311
+  current now: -208
+idle_6 102453.33
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3882
+  temperature: 311
+  current now: -208
+Total frames rendered: 0
+scroll_start 102453.53
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3882
+  temperature: 311
+  current now: -208
+scroll_5 102464.23
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3882
+  temperature: 311
+  current now: -208
+scroll_10 102474.86
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3851
+  temperature: 311
+  current now: -445
+scroll_15 102485.46
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3851
+  temperature: 311
+  current now: -445
+scroll_20 102496.02
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1647930
+  status: 3
+  voltage: 3851
+  temperature: 311
+  current now: -445
+scroll_25 102506.58
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1644560
+  status: 3
+  voltage: 3822
+  temperature: 313
+  current now: -218
+scroll_30 102517.15
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Charge counter: 1644560
+  status: 3
+  voltage: 3822
+  temperature: 313
+  current now: -218
+Applications Graphics Acceleration Info:
+Uptime: 40975102 Realtime: 102517234
+
+
+Stats since: 40850672637123ns
+Total frames rendered: 6540
+Janky frames: 67 (1.02%)
+Janky frames (legacy): 758 (11.59%)
+50th percentile: 8ms
+90th percentile: 10ms
+95th percentile: 17ms
+99th percentile: 17ms
+Number Missed Vsync: 0
+finished

@@ -1,0 +1,4 @@
+IP Geolocation by DB-IP https://db-ip.com/
+DB-IP City Lite 2026-12-01 https://db-ip.com/db/download/ip-to-city-lite
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Modified: country codes only, merged ranges, alternative binary format.

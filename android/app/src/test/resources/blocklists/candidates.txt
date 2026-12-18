@@ -1,0 +1,4 @@
+A_B.X.Example.COM.	a_b.x.example.com,x.example.com,example.com
+com	com
+a..b.com	
+x.y	x.y
