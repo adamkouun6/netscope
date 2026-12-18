@@ -1,10 +1,21 @@
 import {EnglishLocale} from '@/components/language';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import {origin} from '@/lib/site';
 import '../globals.css';
 
 export const metadata: Metadata = {
-  title: 'NetScope — мережева діагностика',
-  description: 'Перевірка публічної IP-адреси, DNS, швидкості та стану мережі.',
+  metadataBase: new URL(origin),
+  applicationName: 'NetScope',
+  title: 'NetScope — network diagnostics',
+  description: 'Check your public IP address, DNS, internet speed and network status.',
+  formatDetection: { telephone: false, address: false, email: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f7f7f8' },
+    { media: '(prefers-color-scheme: dark)', color: '#081512' },
+  ],
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -37,7 +37,7 @@ export default async function EnglishPage({params}:Props){
  const dataset=['ukraine','global','compare'].includes(topic)?'speed':topic;
  const initialSpeedData=topic==='ukraine'||topic==='global'?await loadSpeedSnapshot():null;
  return <>
-   <link rel="preload" as="fetch" href={'/analytics/'+dataset+'.json'} crossOrigin="anonymous"/>
+   {!initialSpeedData&&<link rel="preload" as="fetch" href={'/analytics/'+dataset+'.json'} crossOrigin="anonymous"/>}
    {['speed','providers'].includes(dataset)&&<link rel="preload" as="fetch" href="/analytics/status.json" crossOrigin="anonymous"/>}
    <Dashboard initial={initial} initialSpeedData={initialSpeedData}/>
  </>;

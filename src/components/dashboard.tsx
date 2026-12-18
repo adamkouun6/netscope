@@ -527,8 +527,15 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
       {!ready&&tab!==requested&&<Busy/>}
       {tab === 'overview' && (ready||tab===requested) && <>
         <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({
-          '@context':'https://schema.org','@type':'WebSite',name:'NetScope',
-          url:'https://netscope.org.uk'+(tr===translate?'/en':'/'),inLanguage:['uk','en']
+          '@context':'https://schema.org','@graph':[
+            {'@type':'Organization','@id':'https://netscope.org.uk/#org',name:'NetScope',url:'https://netscope.org.uk/',logo:'https://netscope.org.uk/icon/512'},
+            {'@type':'WebSite','@id':'https://netscope.org.uk/#website',name:'NetScope',
+              url:'https://netscope.org.uk'+(tr===translate?'/en':'/'),inLanguage:['uk','en'],publisher:{'@id':'https://netscope.org.uk/#org'}},
+            {'@type':'WebApplication',name:'NetScope',url:'https://netscope.org.uk'+(tr===translate?'/en':'/'),
+              applicationCategory:'UtilitiesApplication',operatingSystem:'Any',isAccessibleForFree:true,
+              description:tr('Дізнайтеся свою публічну IP-адресу, провайдера, ASN і приблизне місцезнаходження. Перевірте швидкість та стан з’єднання.'),
+              offers:{'@type':'Offer',price:'0',priceCurrency:'UAH'},publisher:{'@id':'https://netscope.org.uk/#org'}}
+          ]
         })}}/>
         <section id="ns-home">
           <OverviewPanel profile={identity} city={cityLabel} follow={follow} monitorActive={monitorLive.running} stopMonitor={monitorLive.stop} facts={

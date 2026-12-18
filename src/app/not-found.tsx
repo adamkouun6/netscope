@@ -12,6 +12,7 @@ export default function NotFound(){
   useEffect(restoreLanguage,[]);
   useEffect(()=>syncTitle(title+' · NetScope'),[title]);
   return <>
+    <title>{title+' · NetScope'}</title>
     <header className="site-header"><div className="header-inner">
       <a className="brand" href={localized('/',en)}><span className="brand-icon"><Activity size={23}/></span><span>Net<span>Scope</span></span></a>
       <button className="button language-switch" onClick={()=>setLanguage(en?'uk':'en')}>{en?'UA':'EN'}</button>

@@ -976,3 +976,7 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion:reduce) {
   .nav-pop,.nav-pop a,.side-nav[open],.icon-button,.meter-gear,.fiber .meter-start,.meter-live { animation:none; transition:none }
 }
+
+/* a11y: WCAG 2.5.8 — keep standalone links/controls at least 24×24 CSS px */
+:where(.site-footer) a { min-height: 24px; padding-block: 2px; }
+:where(.header-inner) .current-section { min-height: 24px; }
