@@ -28,7 +28,7 @@ jobs:
           PROBE_SERVICE_TOKEN: ci-placeholder
           GEO_MONITOR: '0'
           GRAFANA_ADMIN_PASSWORD: ci-ephemeral-only
-      - run: docker run --rm -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
+      - run: docker run --rm -e SITE_ADDRESS=localhost -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
       - run: |
           npx playwright install --with-deps chromium
           ANALYTICS_UPDATE=0 PORT=3019 NET_SCOPE_MODE=admin npm start &

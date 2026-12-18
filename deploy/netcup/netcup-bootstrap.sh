@@ -4,7 +4,7 @@
 set -euo pipefail
 ARCHIVE=${1:-/root/netscope-web.tar.gz}
 APP=/opt/netscope
-SERVICES="gateway web cache responses probe intel-sync"
+SERVICES="gateway web cache responses probe intel-sync analytics"
 step(){ printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 die(){ printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 
@@ -90,7 +90,7 @@ for img in $IMAGES; do
 done
 
 step "Build images (sequential, can take 5-10 min)"
-docker compose -p netscope --parallel 1 build web probe intel-sync
+docker compose -p netscope --parallel 1 build web probe intel-sync analytics
 
 step "Switch release"
 if [ -d "$APP" ]; then
