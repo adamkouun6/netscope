@@ -43,12 +43,15 @@ export function verdict(input:VerdictInput):Record<Activity,ActivityVerdict>{
   return Object.fromEntries(activities.map(a=>[a,rate(a,input)])) as Record<Activity,ActivityVerdict>;
 }
 
-/** Failed probes (idle pings and transfer requests) divided by all probes. Not IP packet loss. */
-export function failRate(r:Pick<SpeedResult,'attempts'|'responses'|'stages'>):number|null{
-  const stages=r.stages??[];
-  const failed=r.attempts-r.responses+stages.reduce((v,s)=>v+s.failed,0);
-  const total=r.attempts+stages.reduce((v,s)=>v+s.attempts,0);
-  return Number.isFinite(failed)&&Number.isFinite(total)&&total>0?Math.max(0,failed)/total:null;
+/**
+ * Share of idle latency probes that got no response. Not IP packet loss.
+ * Probes sent while the line is saturated are left out: they can hit the 1.8 s
+ * timeout behind the test's own transfers, so on fast lines they measure the
+ * test, not the connection. Latency under load is judged by bloat instead.
+ */
+export function failRate(r:Pick<SpeedResult,'attempts'|'responses'>):number|null{
+  const failed=r.attempts-r.responses;
+  return Number.isFinite(failed)&&Number.isFinite(r.attempts)&&r.attempts>0?Math.max(0,failed)/r.attempts:null;
 }
 
 export function verdictInput(r:SpeedResult):VerdictInput{

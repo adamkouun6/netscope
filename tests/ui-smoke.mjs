@@ -10,7 +10,7 @@ try{
  const root='http://127.0.0.1:3019/';
  await page.goto(root+'privacy');
  await page.getByRole('heading',{level:1,name:'Приватність'}).waitFor();
- await page.getByText('English',{exact:true}).click();
+ await page.getByRole('link',{name:'EN',exact:true}).click();
  await page.getByRole('heading',{level:1,name:'Privacy'}).waitFor();
  await page.goto(root+'#servers');
  await page.getByRole('button',{name:'Запустити симуляцію'}).waitFor();
@@ -19,7 +19,8 @@ try{
  const btn=name=>page.getByRole('button',{name,exact:true});
  await page.locator('.meter-gear').click();
  await btn('До NetScope').click();
- await btn('Звичайний · 10 с').click();
+ await page.getByText('Розширені налаштування',{exact:true}).click();
+ await btn('Повний · 10 с').click();
  await btn('Готово').click();
  await btn('Почати тест швидкості').click();
  await btn('Повторити тест').waitFor();
