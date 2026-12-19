@@ -1,0 +1,85 @@
+name: Deploy to netcup
+
+# Deploys master to the netcup VPS after the NetScope CI workflow passes on it.
+# Same steps as deploy/netcup/netcup-push.ps1 -SkipData: pack the web app, upload it with
+# netcup-bootstrap.sh and run the bootstrap. The server keeps its .env, GeoIP data and the
+# previous images for rollback (bash /root/netscope-rollback.sh).
+#
+# Needs the repository secret NETCUP_SSH_KEY: a private key whose public half is in
+# /root/.ssh/authorized_keys on the server. Without it the job stops before connecting.
+on:
+  workflow_run:
+    workflows: [NetScope]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-netcup
+  cancel-in-progress: false
+
+env:
+  SERVER: 152.53.114.235
+  # Pinned host key (matches the key already trusted on the operator's machine).
+  KNOWN_HOST: 152.53.114.235 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMnvHwe0dcw8KnXEalN+Gxs5URykhiqNU0LA1nmti1pJ
+
+jobs:
+  deploy:
+    # Only a push to master that passed CI, or a manual run started on master.
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'master') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://netscope.org.uk
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit CI tested, not whatever master points to now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Check the deploy key
+        env:
+          NETCUP_SSH_KEY: ${{ secrets.NETCUP_SSH_KEY }}
+        run: |
+          if [ -z "$NETCUP_SSH_KEY" ]; then
+            echo "::error::Secret NETCUP_SSH_KEY is not set. See the comment at the top of deploy.yml."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$NETCUP_SSH_KEY" > ~/.ssh/netcup
+          chmod 600 ~/.ssh/netcup
+          printf '%s\n' "$KNOWN_HOST" > ~/.ssh/known_hosts
+
+      - name: Pack the web app
+        # Tracked files only, without the parts netcup-push.ps1 never sends.
+        run: |
+          git archive --format=tar.gz -o "$RUNNER_TEMP/netscope-web.tar.gz" HEAD -- . \
+            ':(exclude)android' ':(exclude).github' ':(exclude)tests' ':(exclude)audit-*' ':(exclude)*.csv'
+          if tar -tzf "$RUNNER_TEMP/netscope-web.tar.gz" | grep -q '^android/'; then
+            echo "::error::android/ leaked into the archive"; exit 1
+          fi
+          ls -lh "$RUNNER_TEMP/netscope-web.tar.gz"
+
+      - name: Upload and run the bootstrap
+        run: |
+          SSH="ssh -i $HOME/.ssh/netcup -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          $SSH "root@$SERVER" 'mkdir -p /opt/netscope/data && chmod 700 /opt/netscope'
+          scp -i ~/.ssh/netcup -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "$RUNNER_TEMP/netscope-web.tar.gz" deploy/netcup/netcup-bootstrap.sh "root@$SERVER:/root/"
+          $SSH "root@$SERVER" "tr -d '\r' < /root/netcup-bootstrap.sh > /root/nb.sh && bash /root/nb.sh /root/netscope-web.tar.gz 2>&1"
+
+      - name: Check the live site
+        run: curl --fail --silent --show-error --retry 6 --retry-delay 5 --retry-all-errors https://netscope.org.uk/readyz
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/netcup
