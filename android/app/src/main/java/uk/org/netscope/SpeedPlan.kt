@@ -4,12 +4,21 @@ package uk.org.netscope
 // src/lib/node-selection.ts). Pure Kotlin, unit-tested on the JVM.
 
 /** Engine profiles. ECO/QUICK/ADAPTIVE are kept for the Live tab and stored history. */
-enum class SpeedTestMode(val label: String, val durationSec: Int, val capMiB: Int, val streams: Int) {
-    ECO("Економний", 3, 16, 2),
-    QUICK("Швидкий", 5, 48, 4),
-    ADAPTIVE("Адаптивний", 8, 256, 4),
-    FULL("Повний", 10, 1024, 4),
-    LONG("Тривалий", 20, 2560, 6)
+/**
+ * Timing and probe counts match the website's modes (src/lib/performance.ts): ECO = eco, QUICK = quick,
+ * ADAPTIVE and FULL = adaptive (the site's Auto and Full plans), LONG = pro. [streams] is the ceiling of the dynamic stream ramp.
+ * [earlyStop]: finish a direction once throughput is steady. [forecast]: size the byte budget from
+ * the measured rate instead of reserving the whole cap.
+ */
+enum class SpeedTestMode(
+    val label: String, val durationSec: Int, val capMiB: Int, val streams: Int, val probes: Int,
+    val earlyStop: Boolean = false, val forecast: Boolean = false
+) {
+    ECO("Економний", 3, 16, 2, 5, earlyStop = true),
+    QUICK("Швидкий", 4, 48, 6, 7, earlyStop = true),
+    ADAPTIVE("Адаптивний", 10, 256, 6, 12, forecast = true),
+    FULL("Повний", 10, 1024, 6, 12, forecast = true),
+    LONG("Тривалий", 20, 2560, 6, 30, forecast = true)
 }
 
 /** What the user picks. AUTO is the default, like on the website. */

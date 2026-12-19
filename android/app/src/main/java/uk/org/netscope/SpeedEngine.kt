@@ -8,6 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -114,22 +115,39 @@ object SpeedEngine {
         return s.roundToInt().coerceIn(0, 100)
     }
 
-    private fun probeOnce(url: String): Double? {
-        val start = System.nanoTime()
-        val conn = (URL("$url${if ('?' in url) '&' else '?'}r=${System.nanoTime()}").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 5000
-            readTimeout = 5000
+    private fun withNonce(url: String) = "$url${if ('?' in url) '&' else '?'}r=${System.nanoTime()}"
+
+    private fun connect(url: String, method: String, timeoutMs: Int): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = minOf(6000, timeoutMs)
+            readTimeout = timeoutMs
             useCaches = false
+            // Count bytes on the wire, as the browser does: no transparent gzip.
+            setRequestProperty("Accept-Encoding", "identity")
+            setRequestProperty("Cache-Control", "no-store")
         }
+
+    /** Read to the end and close: the socket returns to the keep-alive pool, so the next request skips TCP and TLS setup. */
+    private fun drain(conn: HttpURLConnection) {
+        try {
+            conn.inputStream.use { s -> val b = ByteArray(8192); while (s.read(b) >= 0) Unit }
+        } catch (e: Exception) {
+            conn.disconnect()
+        }
+    }
+
+    /** One round trip. Connections are reused, so after the warmup this measures RTT, not a handshake (as on the website). */
+    private fun probeOnce(url: String, head: Boolean = false, timeoutMs: Int = 5000): Double? {
+        val start = System.nanoTime()
+        val conn = runCatching { connect(withNonce(url), if (head) "HEAD" else "GET", timeoutMs) }.getOrNull() ?: return null
         return try {
             val code = conn.responseCode
-            conn.inputStream?.use { it.readBytes() }
-            if (code in 200..399) (System.nanoTime() - start) / 1_000_000.0 else null
+            drain(conn)
+            if (code in 200..299) (System.nanoTime() - start) / 1_000_000.0 else null
         } catch (_: Exception) {
-            null
-        } finally {
             conn.disconnect()
+            null
         }
     }
 
@@ -169,6 +187,221 @@ object SpeedEngine {
         )
     }
 
+    /** How a node's download URL sets the response size. FIXED serves one file (speed.org.ua). */
+    private enum class DownKind { FIXED, BYTES, CKSIZE }
+
+    private fun downKind(url: String) = when {
+        Regex("[?&]ckSize=\\d+").containsMatchIn(url) -> DownKind.CKSIZE
+        Regex("[?&]bytes=\\d+").containsMatchIn(url) -> DownKind.BYTES
+        else -> DownKind.FIXED
+    }
+
+    private fun sized(url: String, kind: DownKind, n: Long) = when (kind) {
+        DownKind.CKSIZE -> url.replace(Regex("ckSize=\\d+"), "ckSize=${n / MIB}")
+        DownKind.BYTES -> url.replace(Regex("bytes=\\d+"), "bytes=$n")
+        DownKind.FIXED -> url
+    }
+
+    private val uploadPayload by lazy { ByteArray((8 * MIB).toInt()).also { java.util.Random().nextBytes(it) } }
+
+    private class PhaseResult(val mbps: Double, val loaded: Double?, val stats: PhaseStats)
+
+    /**
+     * One direction of Speed Engine 3, as runSpeed() in the website's src/lib/client.ts: two streams that grow
+     * to [SpeedTestMode.streams] while throughput rises, request sizes of about 750 ms, a ping every 135 ms
+     * for loaded latency, and an early finish once throughput is steady.
+     */
+    private suspend fun phase(
+        node: SpeedNode,
+        mode: SpeedTestMode,
+        down: Boolean,
+        hardLimit: Long,
+        head: Boolean,
+        totalBytes: AtomicLong,
+        report: (Double, Float) -> Unit
+    ): PhaseResult = coroutineScope {
+        val kind = if (down) downKind(node.downUrl) else DownKind.BYTES
+        val fixed = down && kind == DownKind.FIXED
+        val unit = if (down && kind == DownKind.CKSIZE) MIB else 65536L
+        val bytes = AtomicLong(0L)
+        val budget = AtomicLong(hardLimit)
+        val lock = Any()
+        var reserved = 0L
+        var requests = 0
+        val start = System.nanoTime()
+        val deadline = AtomicLong(start + mode.durationSec * 1_000_000_000L)
+        fun elapsedMs() = (System.nanoTime() - start) / 1_000_000.0
+        fun running() = System.nanoTime() < deadline.get()
+        val ramp = SpeedV3.Ramp(mode.durationSec, mode.streams)
+        val points = mutableListOf(ThroughputPoint(0.0, 0L))
+        val loaded = mutableListOf<Double>()
+        val attempts = AtomicInteger()
+        val failed = AtomicInteger()
+
+        suspend fun worker() {
+            var size = when {
+                fixed -> 0L
+                down && kind == DownKind.CKSIZE -> MIB
+                down && node.id != "cloud" -> 4 * unit
+                else -> MIB
+            }
+            while (currentCoroutineContext().isActive && running()) {
+                val n = synchronized(lock) {
+                    val room = (budget.get() - reserved) / unit * unit
+                    if (requests >= 400 || room < unit) return
+                    // A fixed file has no size parameter: share the budget between the open streams.
+                    val n = if (fixed) maxOf(unit, minOf(room, budget.get() / ramp.count / unit * unit)) else minOf(size, room)
+                    reserved += n; requests++
+                    n
+                }
+                val t = System.nanoTime()
+                val timeout = ((deadline.get() - t) / 1_000_000 + 8000).toInt().coerceAtLeast(1000)
+                var conn: HttpURLConnection? = null
+                var done = 0L
+                try {
+                    if (down) {
+                        val c = connect(withNonce(sized(node.downUrl, kind, n)), "GET", timeout).also { conn = it }
+                        if (c.responseCode !in 200..299 || c.contentType?.contains("text/html") == true) error("download")
+                        val input = c.inputStream
+                        val buf = ByteArray(65536)
+                        var cut = false
+                        while (true) {
+                            val r = input.read(buf)
+                            if (r < 0) break
+                            done += r
+                            bytes.addAndGet(r.toLong())
+                            totalBytes.addAndGet(r.toLong())
+                            if (fixed && done >= n || !running()) { cut = true; break }
+                            if (!fixed && done > n) error("oversized")
+                        }
+                        // A cut body cannot be reused; a complete one goes back to the pool.
+                        if (cut) c.disconnect() else input.close()
+                        if (!cut && !fixed && done < n && running()) error("short")
+                        if (done > n) synchronized(lock) { reserved += done - n }
+                        if (fixed && done < n) synchronized(lock) { reserved -= n - done }
+                    } else {
+                        val c = connect(withNonce(node.upUrl), "POST", timeout).apply {
+                            doOutput = true
+                            setFixedLengthStreamingMode(n)
+                            setRequestProperty("Content-Type", "application/octet-stream")
+                        }.also { conn = it }
+                        // Started requests finish after the deadline, as on the website; the mean includes that wait.
+                        c.outputStream.use { out ->
+                            var offset = 0
+                            while (offset < n) {
+                                val len = minOf(65536L, n - offset).toInt()
+                                out.write(uploadPayload, offset, len)
+                                offset += len
+                                done += len
+                                bytes.addAndGet(len.toLong())
+                                totalBytes.addAndGet(len.toLong())
+                            }
+                        }
+                        if (c.responseCode !in 200..299) error("upload")
+                        drain(c)
+                    }
+                } catch (e: CancellationException) {
+                    conn?.disconnect()
+                    throw e
+                } catch (_: Exception) {
+                    conn?.disconnect()
+                    return
+                }
+                if (done == 0L) return
+                val elapsed = (System.nanoTime() - t) / 1_000_000.0
+                if (fixed) continue
+                size = maxOf(unit, Math.round(SpeedV3.chunkSize(done, elapsed, 8 * MIB).toDouble() / unit) * unit)
+                if (!down) {
+                    val leftMs = (deadline.get() - System.nanoTime()) / 1_000_000.0
+                    if (maxOf(50.0, elapsed * size / done) > leftMs) {
+                        if (leftMs < 250) return
+                        size = minOf(size, (leftMs * .8 * done / elapsed / unit).toLong() * unit)
+                        if (size < unit) return
+                    }
+                }
+            }
+        }
+
+        val jobs = mutableListOf<Job>()
+        var closed = false
+        fun grow(target: Int) = synchronized(jobs) {
+            while (!closed && jobs.size < target) jobs += launch(Dispatchers.IO) { worker() }
+        }
+
+        val monitor = launch {
+            var calibrated = false
+            while (isActive) {
+                delay(100)
+                val ms = elapsedMs()
+                val b = bytes.get()
+                synchronized(points) { if (ms > points.last().ms) points += ThroughputPoint(ms, b) }
+                if (!running()) continue
+                if (mode.forecast && ms >= 1500 && b > 0) {
+                    val forecast = SpeedV3.phaseBudget(b, ms, mode.durationSec, hardLimit)
+                    val floor = minOf(hardLimit, 64 * MIB)
+                    val held = synchronized(lock) { reserved }
+                    budget.set(maxOf(held, b, if (calibrated) budget.get() else floor, forecast))
+                    calibrated = true
+                }
+                if (b < budget.get() && (fixed || synchronized(lock) { reserved } < budget.get())) grow(ramp.update(ms, b))
+            }
+        }
+        val ticker = launch {
+            val samples = mutableListOf<Double>()
+            var lastNs = start
+            var lastBytes = 0L
+            var early = false
+            val steadyAfter = if (mode == SpeedTestMode.ECO) 2000.0 else 3000.0
+            while (isActive) {
+                delay(250)
+                val now = System.nanoTime()
+                val b = bytes.get()
+                val mbps = 8.0 * (b - lastBytes) / ((now - lastNs) / 1_000_000.0) / 1000.0
+                lastNs = now; lastBytes = b
+                samples += mbps
+                val ms = (now - start) / 1_000_000.0
+                if (mode.earlyStop && !early && (down || node.id != "kyiv") && ms >= steadyAfter &&
+                    SpeedV3.steady(samples, if (mode == SpeedTestMode.ECO) 6 else 10)) {
+                    early = true
+                    deadline.set(now)
+                }
+                report(mbps, (ms / (mode.durationSec * 1000.0)).toFloat().coerceIn(0f, 1f))
+            }
+        }
+        val pinger = launch(Dispatchers.IO) {
+            while (isActive && running()) {
+                val sample = probeOnce(node.echoUrl, head, 1800)
+                if (!isActive) break
+                attempts.incrementAndGet()
+                if (sample != null) synchronized(loaded) { loaded += sample } else failed.incrementAndGet()
+                delay(135)
+            }
+        }
+
+        grow(ramp.count)
+        // Wait for every stream, including those the ramp adds while we wait.
+        while (true) {
+            val snapshot = synchronized(jobs) { jobs.toList() }
+            snapshot.joinAll()
+            val finished = synchronized(jobs) { (jobs.size == snapshot.size).also { if (it) closed = true } }
+            if (finished) break
+        }
+        monitor.cancel(); ticker.cancel(); pinger.cancel()
+        ensureActive()
+
+        val duration = maxOf(1.0, elapsedMs())
+        val total = bytes.get()
+        check(total >= 1024) { if (down) "Download failed" else "Upload failed" }
+        val mean = 8.0 * total / duration / 1000.0
+        val estimate = if (down) synchronized(points) { points += ThroughputPoint(duration, total); SpeedV3.estimate(points) } else null
+        val loadedList = synchronized(loaded) { loaded.toList() }
+        PhaseResult(
+            mbps = estimate?.trimmed ?: mean,
+            loaded = if (loadedList.size >= 3) SpeedV3.median(loadedList) else null,
+            stats = PhaseStats(duration, loadedList.size, attempts.get(), failed.get())
+        )
+    }
+
     suspend fun runSpeedTest(
         context: Context,
         node: SpeedNode,
@@ -178,222 +411,43 @@ object SpeedEngine {
     ): SpeedMeasurement = withContext(Dispatchers.IO) {
         val radio = RadioDiagnostics.capture(context)
         val totalBytes = AtomicLong(0L)
-        val capBytes = capMiB.coerceIn(1, mode.capMiB) * MIB
+        // As on the website: each direction may use half of the data budget.
+        val hardLimit = capMiB.coerceIn(1, mode.capMiB) * MIB / 2
+        val head = node.id == "kyiv"
 
-        // Phase 1: Idle latency & jitter
-        onProgress(SpeedProgress("Затримка (Ping)", progress = 0.08f))
-        probeOnce(node.echoUrl) // warmup TCP/TLS
-        val pingSamples = mutableListOf<Double?>()
-        repeat(7) {
+        // Idle latency. The parallel warmup opens the connections the first phase reuses.
+        onProgress(SpeedProgress("Затримка (Ping)", progress = 0.02f))
+        List(minOf(2, mode.streams)) { async { probeOnce(node.echoUrl, head, 1800) } }.awaitAll()
+        val pings = mutableListOf<Double?>()
+        for (i in 0 until mode.probes) {
             ensureActive()
-            pingSamples.add(probeOnce(node.echoUrl))
-            delay(80)
+            pings += probeOnce(node.echoUrl, head, 1800)
+            if (i == 2 && pings.all { it == null }) error("Node does not respond")
+            onProgress(SpeedProgress("Затримка (Ping)", progress = 0.02f + 0.1f * (i + 1) / mode.probes))
         }
-        val validPings = pingSamples.filterNotNull()
-        val idleMs = median(validPings)
-        val diffs = mutableListOf<Double>()
-        for (i in 1 until pingSamples.size) {
-            val a = pingSamples[i - 1]
-            val b = pingSamples[i]
-            if (a != null && b != null) diffs.add(abs(a - b))
+        val latency = SpeedV3.latency(pings)
+
+        val dl = phase(node, mode, true, hardLimit, head, totalBytes) { mbps, f ->
+            onProgress(SpeedProgress("Завантаження", mbps, latency.idle, latency.jitter, 0.12f + 0.43f * f, totalBytes.get()))
         }
-        val jitterMs = median(diffs)
-
-        // Phase 2: Download (multi-stream, warmup-trimmed)
-        val downBytes = AtomicLong(0L)
-        val loadedLatencies = mutableListOf<Double>()
-        val downStart = System.nanoTime()
-        val warmupNs = 900_000_000L
-        var warmupBytes = 0L
-        var warmupMarked = false
-        val downBudget = capBytes * 2 / 3
-        val downloadBudget = ByteBudget(downBudget)
-        var downSampleNs = 0L
-        val downDeadline = downStart + mode.durationSec * 1_000_000_000L
-
-        coroutineScope {
-            val workers = List(mode.streams) {
-                launch {
-                    val buf = ByteArray(65536)
-                    while (isActive && System.nanoTime() < downDeadline && downBytes.get() < downBudget) {
-                        val conn = runCatching {
-                            (URL("${node.downUrl}${if ('?' in node.downUrl) '&' else '?'}r=${System.nanoTime()}").openConnection() as HttpURLConnection).apply {
-                                requestMethod = "GET"
-                                connectTimeout = 6000
-                                readTimeout = 6000
-                                useCaches = false
-                            }
-                        }.getOrNull() ?: break
-                        try {
-                            conn.inputStream.use { input ->
-                                while (isActive && System.nanoTime() < downDeadline && downBytes.get() < downBudget) {
-                                    val reserved = downloadBudget.claim(buf.size)
-                                    if (reserved == 0) return@launch
-                                    val n = input.read(buf, 0, reserved)
-                                    downloadBudget.refund(reserved - n.coerceAtLeast(0))
-                                    if (n <= 0) break
-                                    downBytes.addAndGet(n.toLong())
-                                    totalBytes.addAndGet(n.toLong())
-                                }
-                            }
-                        } catch (_: Exception) {
-                            break
-                        } finally {
-                            conn.disconnect()
-                        }
-                    }
-                }
-            }
-            val monitor = launch {
-                while (isActive && System.nanoTime() < downDeadline && downBytes.get() < downBudget) {
-                    delay(250)
-                    val elapsedNs = System.nanoTime() - downStart
-                    if (!warmupMarked && elapsedNs >= warmupNs) {
-                        downSampleNs = elapsedNs
-                        warmupBytes = downBytes.get()
-                        warmupMarked = true
-                    }
-                    val effBytes = if (warmupMarked) (downBytes.get() - warmupBytes).coerceAtLeast(0L) else downBytes.get()
-                    val effSec = if (warmupMarked) ((elapsedNs - downSampleNs) / 1e9).coerceAtLeast(0.1) else (elapsedNs / 1e9).coerceAtLeast(0.1)
-                    val mbps = (effBytes * 8.0) / (effSec * 1_000_000.0)
-                    val pct = (elapsedNs.toFloat() / (mode.durationSec * 1e9f)).coerceIn(0f, 1f)
-                    onProgress(
-                        SpeedProgress(
-                            phase = "Завантаження",
-                            currentMbps = mbps,
-                            idleMs = idleMs,
-                            jitterMs = jitterMs,
-                            progress = 0.15f + 0.40f * pct,
-                            bytesTransferred = totalBytes.get()
-                        )
-                    )
-                }
-            }
-            val loadedProbe = launch {
-                delay(700)
-                repeat(3) {
-                    if (isActive && System.nanoTime() < downDeadline) {
-                        probeOnce(node.echoUrl)?.let { synchronized(loadedLatencies) { loadedLatencies.add(it) } }
-                        delay(800)
-                    }
-                }
-            }
-            workers.joinAll()
-            monitor.cancel()
-            loadedProbe.cancel()
+        delay(500)
+        val ul = phase(node, mode, false, hardLimit, head, totalBytes) { mbps, f ->
+            onProgress(SpeedProgress("Вивантаження", mbps, latency.idle, latency.jitter, 0.57f + 0.41f * f, totalBytes.get()))
         }
 
-        ensureActive()
-        check(downBytes.get() > 0) { "Download failed" }
-        val downElapsedNs = (System.nanoTime() - downStart).coerceAtLeast(100_000_000L)
-        val effDownBytes = if (warmupMarked && downBytes.get() > warmupBytes) downBytes.get() - warmupBytes else downBytes.get()
-        val effDownSec = if (warmupMarked && downBytes.get() > warmupBytes) (downElapsedNs - downSampleNs) / 1e9 else downElapsedNs / 1e9
-        val downloadMbps = (effDownBytes * 8.0) / (effDownSec.coerceAtLeast(0.1) * 1_000_000.0)
-
-        // Phase 3: Upload (1 MiB chunks, multi-stream)
-        val upBytes = AtomicLong(0L)
-        val upStart = System.nanoTime()
-        val upBudget = capBytes - downBytes.get()
-        val uploadBudget = ByteBudget(upBudget)
-        var upSampleNs = 0L
-        val upDeadline = upStart + mode.durationSec * 1_000_000_000L
-        val uploadChunk = ByteArray(1024 * 1024) { (it and 0xFF).toByte() } // 1 MiB symmetric chunk
-        var upWarmupBytes = 0L
-        var upWarmupMarked = false
-
-        coroutineScope {
-            val workers = List((mode.streams / 2).coerceAtLeast(2)) {
-                launch {
-                    while (isActive && System.nanoTime() < upDeadline && upBytes.get() < upBudget) {
-                        val chunk = uploadBudget.claim(uploadChunk.size)
-                        if (chunk == 0) break
-                        val conn = runCatching {
-                            (URL("${node.upUrl}${if ('?' in node.upUrl) '&' else '?'}r=${System.nanoTime()}").openConnection() as HttpURLConnection).apply {
-                                requestMethod = "POST"
-                                doOutput = true
-                                connectTimeout = 6000
-                                readTimeout = 6000
-                                useCaches = false
-                                setFixedLengthStreamingMode(chunk)
-                                setRequestProperty("Content-Type", "application/octet-stream")
-                            }
-                        }.getOrNull() ?: break
-                        try {
-                            conn.outputStream.use { out ->
-                                var offset = 0
-                                val step = 65536
-                                while (offset < chunk && isActive && System.nanoTime() < upDeadline) {
-                                    val len = (chunk - offset).coerceAtMost(step)
-                                    out.write(uploadChunk, offset, len)
-                                    offset += len
-                                    totalBytes.addAndGet(len.toLong())
-                                }
-                                out.flush()
-                            }
-                            if (conn.responseCode !in 200..299) break
-                            upBytes.addAndGet(chunk.toLong())
-                            conn.inputStream?.use { it.readBytes() }
-                        } catch (_: Exception) {
-                            break
-                        } finally {
-                            conn.disconnect()
-                        }
-                    }
-                }
-            }
-            val monitor = launch {
-                while (isActive && System.nanoTime() < upDeadline && upBytes.get() < upBudget) {
-                    delay(250)
-                    val elapsedNs = System.nanoTime() - upStart
-                    if (!upWarmupMarked && elapsedNs >= warmupNs) {
-                        upSampleNs = elapsedNs
-                        upWarmupBytes = upBytes.get()
-                        upWarmupMarked = true
-                    }
-                    val effBytes = if (upWarmupMarked) (upBytes.get() - upWarmupBytes).coerceAtLeast(0L) else upBytes.get()
-                    val effSec = if (upWarmupMarked) ((elapsedNs - upSampleNs) / 1e9).coerceAtLeast(0.1) else (elapsedNs / 1e9).coerceAtLeast(0.1)
-                    val mbps = (effBytes * 8.0) / (effSec * 1_000_000.0)
-                    val pct = (elapsedNs.toFloat() / (mode.durationSec * 1e9f)).coerceIn(0f, 1f)
-                    onProgress(
-                        SpeedProgress(
-                            phase = "Вивантаження",
-                            currentMbps = mbps,
-                            idleMs = idleMs,
-                            jitterMs = jitterMs,
-                            progress = 0.55f + 0.43f * pct,
-                            bytesTransferred = totalBytes.get()
-                        )
-                    )
-                }
-            }
-            workers.joinAll()
-            monitor.cancel()
-        }
-
-        ensureActive()
-        check(upBytes.get() > 0) { "Upload failed" }
-        val upElapsedNs = (System.nanoTime() - upStart).coerceAtLeast(100_000_000L)
-        val effUpBytes = if (upWarmupMarked && upBytes.get() > upWarmupBytes) upBytes.get() - upWarmupBytes else upBytes.get()
-        val effUpSec = if (upWarmupMarked && upBytes.get() > upWarmupBytes) (upElapsedNs - upSampleNs) / 1e9 else upElapsedNs / 1e9
-        val uploadMbps = (effUpBytes * 8.0) / (effUpSec.coerceAtLeast(0.1) * 1_000_000.0)
-
-        val loadedMs = median(loadedLatencies)
-        val grade = computeGrade(idleMs, loadedMs)
-        val score = computeScore(downloadMbps, uploadMbps, idleMs, jitterMs, loadedMs)
-        val verdict = RadioDiagnostics.verdict(radio, downloadMbps)
-
+        val verdict = RadioDiagnostics.verdict(radio, dl.mbps)
         SpeedMeasurement(
             timestamp = System.currentTimeMillis(),
             nodeId = node.id,
             nodeName = node.name,
             mode = mode,
-            idleMs = idleMs,
-            jitterMs = jitterMs,
-            downloadMbps = downloadMbps,
-            uploadMbps = uploadMbps,
-            loadedLatencyMs = loadedMs,
-            grade = grade,
-            score = score,
+            idleMs = latency.idle,
+            jitterMs = latency.jitter,
+            downloadMbps = dl.mbps,
+            uploadMbps = ul.mbps,
+            loadedLatencyMs = listOfNotNull(dl.loaded, ul.loaded).maxOrNull(),
+            grade = SpeedV3.grade(latency.idle, dl.loaded, ul.loaded),
+            score = SpeedV3.score(dl.mbps, ul.mbps, latency, dl.loaded, ul.loaded, listOf(dl.stats, ul.stats)),
             bytesTransferred = totalBytes.get(),
             radio = radio,
             radioVerdict = verdict
