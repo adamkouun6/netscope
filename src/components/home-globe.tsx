@@ -45,9 +45,12 @@ export function HomeGlobe({lat:cityLat,lon:cityLon,label,countryCode}:GlobeProps
  const canvas=useRef<HTMLCanvasElement>(null);
  const entered=useRef<number|null>(null);
  const focusAt=useRef<number|null>(null);
+ const ping=useRef<HTMLSpanElement>(null);
  useEffect(()=>{
  const el=canvas.current!,c=el.getContext('2d')!;
  if(!c)return;
+ const pin=ping.current;
+ if(pin)pin.hidden=true;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const code=countryCode?.toUpperCase()??'';
  const center=Object.hasOwn(centers,code)?centers[code as keyof typeof centers]:undefined;
@@ -123,6 +126,7 @@ function draw(now:number){
  c.moveTo(a+size,b);c.arc(a,b,size,0,pi*2);
  }
  c.fill();
+ if(pin)pin.hidden=true;
  if(!located)return;
 
  if(focus>0){
@@ -136,7 +140,9 @@ function draw(now:number){
      c.closePath();c.fill();c.stroke();
    }
  }
- const [kx,ky]=project(lon!,lat!);
+ const [kx,ky,kz]=project(lon!,lat!);
+ // Ripples are a CSS overlay, so the canvas never redraws for them.
+ if(pin&&kz>0){pin.hidden=false;pin.style.transform=`translate(${kx}px,${ky}px)`;pin.style.color=mint}
  // Illustrative arcs only. No routing data is collected.
  c.globalAlpha=1-focus;
  if(focus<1)[[-.1,51.5],[-17,15],[77,28],[55,25],[18,-33],[-22,65],[92,55]].forEach(([lon,lat],i)=>{
@@ -167,6 +173,6 @@ motion.addEventListener('change',redraw);
  theme.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
  return ()=>{document.removeEventListener("visibilitychange",redraw);resize.disconnect();view.disconnect();theme.disconnect();motion.removeEventListener('change',redraw);cancelAnimationFrame(raf)};
  },[cityLat,cityLon,label,countryCode]);
- return <canvas ref={canvas} className="world" aria-hidden="true"/>;
+ return <><canvas ref={canvas} className="world" aria-hidden="true"/><span ref={ping} className="globe-ping" aria-hidden="true" hidden><i/><i/></span></>;
 }
 export default HomeGlobe;
