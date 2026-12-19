@@ -68,15 +68,27 @@ test('values exactly on the thresholds',()=>{
  assert.equal(level('streaming',{upload:7.9}),'borderline');
 });
 
-test('inputs come from a speed result: bloat and failed probes',()=>{
+test('inputs come from a speed result: bloat and failed idle probes',()=>{
  const stage=(attempts:number,failed:number)=>({attempts,failed}) as NonNullable<SpeedResult['stages']>[number];
  const r={download:100,upload:18,idle:20,jitter:5,downloadLatency:45,uploadLatency:30,attempts:10,responses:9,
    stages:[stage(40,1),stage(50,0)]} as SpeedResult;
  const input=verdictInput(r);
  assert.equal(input.bloat,25);
- assert.equal(input.failRate,2/100);
+ assert.equal(input.failRate,1/10);
+ // Probes that time out under load do not count: they measure the test's own queue.
+ assert.equal(verdictInput({...r,stages:[stage(40,12),stage(50,9)]}).failRate,1/10);
  assert.equal(verdictInput({...r,uploadLatency:null}).bloat,null);
  assert.equal(verdictInput({...r,idle:null}).bloat,null);
  assert.equal(failRate({attempts:0,responses:0}),null);
  assert.equal(failRate({attempts:10,responses:10}),0);
+ assert.equal(failRate({attempts:10,responses:12}),0);
+});
+
+test('a fast line with load-probe timeouts is not limited for games and calls',()=>{
+ const stage=(attempts:number,failed:number)=>({attempts,failed}) as NonNullable<SpeedResult['stages']>[number];
+ const r={download:395.7,upload:403.6,idle:12.5,jitter:2,downloadLatency:30,uploadLatency:28,attempts:20,responses:20,
+   stages:[stage(90,6),stage(90,5)]} as SpeedResult;
+ const v=verdict(verdictInput(r));
+ assert.equal(v.gaming.level,'good');
+ assert.equal(v.calls.level,'good');
 });

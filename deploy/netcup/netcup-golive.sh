@@ -2,7 +2,7 @@
 # Switch NetScope on netcup to direct public HTTPS. Run as root on the server.
 set -euo pipefail
 D=${1:-netscope.org.uk}; IP=${2:-152.53.114.235}
-APP=/opt/netscope; SERVICES="gateway web cache responses probe intel-sync"
+APP=/opt/netscope; SERVICES="gateway web cache responses probe intel-sync analytics"
 die(){ printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 step(){ printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 cd "$APP"

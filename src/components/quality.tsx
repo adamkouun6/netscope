@@ -56,7 +56,7 @@ export function Quality({result:r}:{result:SpeedResult}){
  <small>{displayDate(r.observedAt)} · {r.node}</small>
  {!a?<p>{!r.external?(en?'Choose an external server.':'Виберіть зовнішній сервер для перевірки інтернету.'):(en?'Incomplete test. Repeat the measurement.':'Бракує вимірів. Повторіть повний тест.')}</p>:<>
  <div className="badge-row">{activities.map(id=>{const level=a.verdicts[id].level;return <span key={id} className={('badge '+levelClass[level]).trim()}>{tr(activityLabels[id])} · {tr(levelLabels[level])}</span>})}</div>
- {a.input.failRate!==null&&<p className="muted">{tr('Невдалі запити')} · {percent(a.input.failRate)}% · {en?'HTTP probes without a response, not IP packet loss.':'HTTP-проби без відповіді, не втрата IP-пакетів.'}</p>}
+ {a.input.failRate!==null&&<p className="muted">{tr('Невдалі запити')} · {percent(a.input.failRate)}% · {en?'Idle HTTP probes without a response, not IP packet loss.':'HTTP-проби в простої без відповіді, не втрата IP-пакетів.'}</p>}
  {a.issue&&<p>{a.issue==='load'&&<>{en?'Latency under load':'Затримка під навантаженням'} {Math.round(r.idle!)} → {Math.round(a.loaded)} {tr('мс')}. </>}{advice[a.issue]}</p>}
  </>}
  </section>
