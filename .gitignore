@@ -22,3 +22,5 @@ backups/
 deploy/**/*.log
 # local tool output
 Claude outputs/
+# local Claude Code settings, PR drafts and session worktrees
+.claude/
