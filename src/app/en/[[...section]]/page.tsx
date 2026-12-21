@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import nodePath from 'node:path';
 import {notFound} from 'next/navigation';
+import {BreadcrumbLd} from '@/components/breadcrumb-ld';
 import {Dashboard} from '@/components/dashboard';
 import {EarlyIdentity} from '@/components/early-identity';
 import {Handbook} from '@/components/handbook';
@@ -31,16 +32,18 @@ export async function generateMetadata({params}:Props){
 }
 export default async function EnglishPage({params}:Props){
  const path='/'+((await params).section||[]).join('/');
- if(manual[path])return <Handbook about={path==='/about'}/>;
+ if(manual[path])return <><BreadcrumbLd path={path} name={manual[path][0]} en/><Handbook about={path==='/about'}/></>;
  const initial=routeKey(path)??notFound();
  if(initial==='overview')return <><EarlyIdentity/><Dashboard initial={initial}/></>;
- if(!initial.startsWith('analytics/'))return <Dashboard initial={initial}/>;
+ const crumb=<BreadcrumbLd path={path} name={(en as Record<string,string>)[pages[initial][0]]??pages[initial][0]} en/>;
+ if(!initial.startsWith('analytics/'))return <>{crumb}<Dashboard initial={initial}/></>;
  const topic=initial.split('/')[1];
  const dataset=['ukraine','global','compare'].includes(topic)?'speed':topic;
  const initialSpeedData=topic==='ukraine'||topic==='global'?await loadSpeedSnapshot():null;
  return <>
    {!initialSpeedData&&<link rel="preload" as="fetch" href={'/analytics/'+dataset+'.json'} crossOrigin="anonymous"/>}
    {['speed','providers'].includes(dataset)&&<link rel="preload" as="fetch" href="/analytics/status.json" crossOrigin="anonymous"/>}
+   {crumb}
    <Dashboard initial={initial} initialSpeedData={initialSpeedData}/>
  </>;
 }

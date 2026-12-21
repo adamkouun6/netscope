@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {notFound} from 'next/navigation';
+import {BreadcrumbLd} from '@/components/breadcrumb-ld';
 import {Dashboard} from '@/components/dashboard';
 import {pages,pathFor,routeKey,metadataFor} from '@/lib/site';
 import type {Dataset} from '@/lib/analytics';
@@ -23,13 +24,15 @@ async function loadSpeedSnapshot():Promise<Dataset|null>{
 export async function generateMetadata(props:Props){return metadataFor(await getKey(props))}
 export default async function ToolPage(props:Props){
  const initial=await getKey(props);
- if(!initial.startsWith('analytics/'))return <Dashboard initial={initial}/>;
+ const crumb=<BreadcrumbLd path={pathFor(initial)} name={pages[initial][0]} en={false}/>;
+ if(!initial.startsWith('analytics/'))return <>{crumb}<Dashboard initial={initial}/></>;
  const topic=initial.split('/')[1];
  const dataset=['ukraine','global','compare'].includes(topic)?'speed':topic;
  const initialSpeedData=topic==='ukraine'||topic==='global'?await loadSpeedSnapshot():null;
  return <>
    {!initialSpeedData&&<link rel="preload" as="fetch" href={'/analytics/'+dataset+'.json'} crossOrigin="anonymous"/>}
    {['speed','providers'].includes(dataset)&&<link rel="preload" as="fetch" href="/analytics/status.json" crossOrigin="anonymous"/>}
+   {crumb}
    <Dashboard initial={initial} initialSpeedData={initialSpeedData}/>
  </>;
 }

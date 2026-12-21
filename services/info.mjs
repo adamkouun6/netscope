@@ -83,7 +83,7 @@ export function info(req, res) {
 
 
 /** Shared HTML shell for server-rendered pages without client scripts (CSP-safe). */
-export function layout({ en, title, about, path, body, noindex = false }) {
+export function layout({ en, title, about, path, body, noindex = false, ld = null }) {
   const base = en ? '/en' : '';
   return `<!doctype html><html lang="${en ? 'en' : 'uk'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · NetScope</title>
 <link rel="icon" href="/favicon.ico">
@@ -92,7 +92,7 @@ export function layout({ en, title, about, path, body, noindex = false }) {
 <meta property="og:type" content="website"><meta property="og:site_name" content="NetScope"><meta property="og:locale" content="${en ? 'en_US' : 'uk_UA'}">
 <meta property="og:url" content="https://netscope.org.uk${base}/${path}"><meta property="og:title" content="${title} · NetScope"><meta property="og:description" content="${about}">
 <meta property="og:image" content="https://netscope.org.uk/social.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="NetScope — IP, DNS, Speed Test, Status">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title} · NetScope"><meta name="twitter:description" content="${about}"><meta name="twitter:image" content="https://netscope.org.uk/social.png">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title} · NetScope"><meta name="twitter:description" content="${about}"><meta name="twitter:image" content="https://netscope.org.uk/social.png">${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : ''}
 <style>
 :root{color-scheme:light dark;--bg:#eff4f1;--surface:#f9fcfa;--border:#ccdcd2;--fg:#162c22;--muted:#50655a;--accent:#006d3d;--accent-deep:#d3f4df;--shadow:0 8px 28px #1639230a}
 @media(prefers-color-scheme:dark){:root{--bg:#050505;--surface:#15181c;--border:#ffffff18;--fg:#f4f7f5;--muted:#a9b3ae;--accent:#5aef97;--accent-deep:#42e8861c;--shadow:0 12px 40px #00000044}}
