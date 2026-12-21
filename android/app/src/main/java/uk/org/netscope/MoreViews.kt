@@ -24,6 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,10 +88,10 @@ fun MoreTabContent(
             0 -> {
                 if (settings.favorites.isNotEmpty()) {
                     GlassCard(radius = 16.dp, padding = 16.dp) {
-                        Text(if (isEn) "Favorites" else "Обране", fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                        Text(if (isEn) "Favorites" else "Обране", Modifier.semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                         for (fav in settings.favorites) {
                             Row(
-                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -96,23 +100,26 @@ fun MoreTabContent(
                                     color = palette.mint,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 13.sp,
-                                    modifier = Modifier.weight(1f).clickable { onLookupFavorite(fav) }
+                                    modifier = Modifier.weight(1f).clickable { onLookupFavorite(fav) }.padding(vertical = 12.dp)
                                 )
-                                Text(
-                                    "×",
-                                    color = palette.muted,
-                                    fontSize = 16.sp,
-                                    modifier = Modifier.clickable {
-                                        onUpdateSettings { it.copy(favorites = it.favorites - fav) }
-                                    }.padding(horizontal = 8.dp)
-                                )
+                                Box(
+                                    Modifier
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = if (isEn) "Remove $fav" else "Видалити $fav" }
+                                        .clickable(role = Role.Button) {
+                                            onUpdateSettings { it.copy(favorites = it.favorites - fav) }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("×", color = palette.muted, fontSize = 18.sp)
+                                }
                             }
                         }
                     }
                 }
 
                 GlassCard(radius = 16.dp, padding = 16.dp) {
-                    Text(if (isEn) "Local VPN History" else "Локальна історія VPN", fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(if (isEn) "Local VPN History" else "Локальна історія VPN", Modifier.semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(if (isEn) "Persist history on device" else "Зберігати історію на пристрої", fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -141,7 +148,7 @@ fun MoreTabContent(
                 }
 
                 GlassCard(radius = 16.dp, padding = 16.dp) {
-                    Text(if (isEn) "Firewall & System" else "Фаєрвол і система", fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(if (isEn) "Firewall & System" else "Фаєрвол і система", Modifier.semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     if (android.os.Build.VERSION.SDK_INT >= 37) LocalNetworkOption(isEn)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -235,7 +242,7 @@ fun MoreTabContent(
 
                 GlassCard(radius = 16.dp, padding = 16.dp) {
                     val sensory = LocalSensory.current
-                    Text(if (isEn) "Sensory Comfort & Haptics" else "Сенсорний комфорт і тактильність", fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(if (isEn) "Sensory Comfort & Haptics" else "Сенсорний комфорт і тактильність", Modifier.semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     Text(
                         if (isEn) "Control haptics & synthesized tactile clicks (respects phone Silent mode)."
                         else "Керуй вібровідгуком і делікатними кліками (поважає беззвучний режим смартфона).",

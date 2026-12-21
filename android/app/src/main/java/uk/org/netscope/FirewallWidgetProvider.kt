@@ -3,6 +3,7 @@ package uk.org.netscope
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -17,39 +18,8 @@ class FirewallWidgetProvider : AppWidgetProvider() {
         for (id in ids) manager.updateAppWidget(id, views)
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_TOGGLE) {
-            val status = Firewall.state.value
-            val snoozed = status.snoozeUntilMs > SystemClock.elapsedRealtime()
-            when {
-                snoozed -> runCatching {
-                    context.startForegroundService(Intent(context, Firewall::class.java).setAction(Firewall.RESUME))
-                }.onFailure { android.util.Log.w("NetScope", "Widget action failed", it) }
-                status.active -> runCatching {
-                    context.startService(Intent(context, Firewall::class.java).setAction(Firewall.STOP))
-                }.onFailure { android.util.Log.w("NetScope", "Widget action failed", it) }
-                else -> {
-                    val hasRules = context.getSharedPreferences("rules", Context.MODE_PRIVATE).all.isNotEmpty() ||
-                        AppPrefs.get(context).settings.value.protectWholeDevice
-                    val consent = VpnService.prepare(context)
-                    if (!hasRules || consent != null) {
-                        context.startActivity(
-                            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    } else {
-                        runCatching {
-                            context.startForegroundService(Intent(context, Firewall::class.java).setAction(Firewall.REFRESH))
-                        }.onFailure { android.util.Log.w("NetScope", "Widget action failed", it) }
-                    }
-                }
-            }
-            updateAll(context)
-        }
-    }
-
     companion object {
-        const val ACTION_TOGGLE = "uk.org.netscope.WIDGET_TOGGLE"
+        internal const val ACTION_TOGGLE = "uk.org.netscope.WIDGET_TOGGLE"
 
         fun updateAll(context: Context) {
             val app = context.applicationContext
@@ -107,12 +77,44 @@ class FirewallWidgetProvider : AppWidgetProvider() {
             )
             val toggleIntent = PendingIntent.getBroadcast(
                 context, 21,
-                Intent(context, FirewallWidgetProvider::class.java).setAction(ACTION_TOGGLE),
+                Intent(context, FirewallWidgetActionReceiver::class.java).setAction(ACTION_TOGGLE),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             views.setOnClickPendingIntent(R.id.widget_root, openIntent)
             views.setOnClickPendingIntent(R.id.widget_action, toggleIntent)
             return views
         }
+    }
+}
+
+/** Internal (non-exported) receiver for widget toggle clicks so third-party apps cannot stop the firewall. */
+class FirewallWidgetActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != FirewallWidgetProvider.ACTION_TOGGLE) return
+        val status = Firewall.state.value
+        val snoozed = status.snoozeUntilMs > SystemClock.elapsedRealtime()
+        when {
+            snoozed -> runCatching {
+                context.startForegroundService(Intent(context, Firewall::class.java).setAction(Firewall.RESUME))
+            }.onFailure { android.util.Log.w("NetScope", "Widget action failed", it) }
+            status.active -> runCatching {
+                context.startService(Intent(context, Firewall::class.java).setAction(Firewall.STOP))
+            }.onFailure { android.util.Log.w("NetScope", "Widget action failed", it) }
+            else -> {
+                val hasRules = context.getSharedPreferences("rules", Context.MODE_PRIVATE).all.isNotEmpty() ||
+                    AppPrefs.get(context).settings.value.protectWholeDevice
+                val consent = VpnService.prepare(context)
+                if (!hasRules || consent != null) {
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } else {
+                    runCatching {
+                        context.startForegroundService(Intent(context, Firewall::class.java).setAction(Firewall.REFRESH))
+                    }.onFailure { android.util.Log.w("NetScope", "Widget action failed", it) }
+                }
+            }
+        }
+        FirewallWidgetProvider.updateAll(context)
     }
 }

@@ -12,6 +12,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -167,11 +170,14 @@ internal fun LiveTab(engine: LiveMonitorEngine, res: Resources, base: String, fi
                 else item { Text(if (en) "Measurement history" else "Історія вимірювань", color=p.muted) }
                 fun heading(name: Int, metric: Metric?=null, help: Int?=null) {
                     item { Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text(s(name),Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Medium)
+                        Text(s(name),Modifier.weight(1f).semantics { heading() },fontSize=18.sp,fontWeight=FontWeight.Medium)
                         if (metric != null) live.value.scores[metric]?.let {
                             Text(it.roundToInt().toString() + " / 100",color=scoreColor(it),fontWeight=FontWeight.Medium)
                         }
-                        if (help != null) TextButton(onClick={ dialog=help }) { Text("?") }
+                        if (help != null) TextButton(
+                            onClick={ dialog=help },
+                            modifier=Modifier.semantics { contentDescription = s(R.string.live_help) + ": " + s(name) }
+                        ) { Text("?") }
                     } }
                 }
                 fun cards(metrics: List<Metric>) {

@@ -52,6 +52,16 @@ android {
     }
     sourceSets["main"].jniLibs.directories.add("../build/native")
     androidResources { noCompress += "bin" }
+    if (providers.gradleProperty("splitAbi").isPresent) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "x86_64")
+                isUniversalApk = true
+            }
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -77,11 +87,13 @@ tasks.matching { it.name == "validateSigningRelease" || it.name == "preReleaseBu
 
 tasks.register("verifyCountryAsset") {
     dependsOn("assembleDebug")
+    val source = layout.projectDirectory.file("src/main/assets/countries.bin")
+    val apkProvider = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
     doLast {
-        val source = file("src/main/assets/countries.bin")
-        ZipFile(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile).use { apk ->
+        val sourceBytes = source.asFile.readBytes()
+        ZipFile(apkProvider.get().asFile).use { apk ->
             val entry = checkNotNull(apk.getEntry("assets/countries.bin"))
-            apk.getInputStream(entry).use { check(it.readBytes().contentEquals(source.readBytes())) }
+            apk.getInputStream(entry).use { check(it.readBytes().contentEquals(sourceBytes)) }
         }
     }
 }

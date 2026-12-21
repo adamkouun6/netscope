@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NetScope for Android — No-Root Local Firewall, Speedtest &amp; Network Monitor</title>
+  <meta name="description" content="Native no-root Android firewall built on local VpnService: per-app Wi-Fi &amp; cellular rules, cryptographically signed tracker blocklists, domain log, and bufferbloat speedtest.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#141415">
+
+  <link rel="canonical" href="https://netscope.org.uk/en/android">
+  <link rel="alternate" hreflang="uk" href="https://netscope.org.uk/android">
+  <link rel="alternate" hreflang="en" href="https://netscope.org.uk/en/android">
+  <link rel="alternate" hreflang="x-default" href="https://netscope.org.uk/android">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NetScope">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="uk_UA">
+  <meta property="og:title" content="NetScope for Android — Local Firewall &amp; Network Diagnostics">
+  <meta property="og:description" content="Control per-app Wi-Fi and cellular access, block trackers and phishing locally on your phone, and measure real throughput and latency under load.">
+  <meta property="og:url" content="https://netscope.org.uk/en/android">
+  <meta property="og:image" content="https://netscope.org.uk/og/netscope-android-en-1200x630.webp">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="NetScope for Android interface showing local firewall status, live traffic chart, and speedtest">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="NetScope for Android — No-Root Firewall &amp; Speedtest">
+  <meta name="twitter:description" content="On-device local VpnService firewall with zero remote tunneling, signed DNS blocklists, and Wi-Fi/5G diagnostics.">
+  <meta name="twitter:image" content="https://netscope.org.uk/og/netscope-android-en-1200x630.webp">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "MobileApplication",
+        "@id": "https://netscope.org.uk/en/android#app",
+        "name": "NetScope",
+        "alternateName": "NetScope for Android",
+        "operatingSystem": "Android 10+",
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "Network Firewall & Diagnostics",
+        "softwareVersion": "2.7.0",
+        "inLanguage": ["en", "uk"],
+        "isAccessibleForFree": true,
+        "url": "https://netscope.org.uk/en/android",
+        "screenshot": [
+          "https://netscope.org.uk/images/android/overview-en.webp",
+          "https://netscope.org.uk/images/android/apps-firewall-en.webp",
+          "https://netscope.org.uk/images/android/live-diagnostics-en.webp",
+          "https://netscope.org.uk/images/android/speedtest-en.webp"
+        ],
+        "featureList": [
+          "No-root local firewall powered by Android VpnService",
+          "Per-app Wi-Fi, mobile data, and screen-off access rules",
+          "ECDSA-signed DNS blocklists for ads, trackers, and phishing threats",
+          "On-device connection log with TLS SNI, QUIC Initial, DNS cache, and IP country lookup",
+          "Live router vs. internet latency diagnostics and SpeedEngine 3 bufferbloat test"
+        ],
+        "author": {
+          "@type": "Organization",
+          "name": "NetScope",
+          "url": "https://netscope.org.uk"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/InStock"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "NetScope",
+            "item": "https://netscope.org.uk/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "NetScope for Android",
+            "item": "https://netscope.org.uk/en/android"
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does NetScope firewall require root access?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. NetScope uses the standard Android VpnService API to filter traffic locally on your phone without root privileges."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does NetScope send my app traffic through a remote VPN server?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. The local tunnel runs strictly in device memory. Allowed connections go directly to their destination servers, HTTPS is never decrypted, and message contents are never recorded."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I use the speedtest and network diagnostics without enabling the VPN?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Tests, Live diagnostics, outage tracking, and offline calculators work independently without VPN consent or Android usage-stats permission."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #141415;
+      --panel: #1a1a1c;
+      --panel-top: #232325;
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #ededed;
+      --secondary: #b9bbbf;
+      --muted: #95979b;
+      --mint: #45d483;
+      --on-mint: #0b1f14;
+    }
+    * { box-sizing: border-box; }
+    html { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+    body { margin: 0; font-size: 16px; }
+    a { color: var(--mint); }
+    :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; background: var(--mint); color: var(--on-mint); padding: 12px 16px; border-radius: 8px; font-weight: 600; text-decoration: none; }
+    .skip-link:focus { left: 16px; z-index: 100; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+    header { border-bottom: 1px solid var(--border); padding: 16px 0; }
+    nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .brand { font-weight: 700; font-size: 1.125rem; color: var(--text); text-decoration: none; }
+    .nav-links { display: flex; gap: 16px; align-items: center; list-style: none; margin: 0; padding: 0; }
+    .nav-links a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 8px; text-decoration: none; color: var(--secondary); }
+    .nav-links a:hover { color: var(--text); }
+    .hero { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 32px; align-items: center; padding: 48px 0 36px; }
+    @media (max-width: 780px) { .hero { grid-template-columns: 1fr; } }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(69, 212, 131, 0.14); color: var(--mint); font-size: 0.875rem; font-weight: 600; }
+    h1 { font-size: clamp(1.85rem, 3.6vw, 2.75rem); line-height: 1.18; margin: 14px 0 16px; }
+    h2 { font-size: 1.5rem; margin: 44px 0 16px; }
+    h3 { font-size: 1.125rem; margin: 0 0 8px; }
+    p.lead { color: var(--secondary); font-size: 1.0625rem; margin: 0 0 24px; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; }
+    .btn-primary { background: var(--mint); color: var(--on-mint); }
+    .btn-secondary { background: var(--panel-top); color: var(--text); border: 1px solid var(--border); }
+    .meta-note { margin-top: 14px; font-size: 0.875rem; color: var(--muted); }
+    .hero-frame { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; text-align: center; }
+    .hero-frame img { width: 100%; max-width: 320px; height: auto; aspect-ratio: 9 / 19.5; object-fit: cover; border-radius: 12px; background: var(--panel-top); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+    .card p { margin: 0; color: var(--secondary); font-size: 0.95rem; }
+    details { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
+    summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+    details p { margin: 10px 0 0; color: var(--secondary); }
+    footer { border-top: 1px solid var(--border); margin-top: 56px; padding: 24px 0 40px; color: var(--muted); font-size: 0.875rem; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header>
+    <div class="wrap">
+      <nav aria-label="Main navigation">
+        <a class="brand" href="https://netscope.org.uk/">NetScope</a>
+        <ul class="nav-links">
+          <li><a href="https://netscope.org.uk/">Web Tools</a></li>
+          <li><a href="https://netscope.org.uk/blocklists">Blocklists</a></li>
+          <li><a href="https://netscope.org.uk/en/android" aria-current="page">Android</a></li>
+          <li><a href="https://netscope.org.uk/android" lang="uk" hreflang="uk">Українська</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <span class="badge">Android 10+ · Version 2.7.0 · Free &amp; Ad-Free</span>
+        <h1 id="hero-title">NetScope for Android — No-Root Local Firewall &amp; Network Diagnostics</h1>
+        <p class="lead">Control Wi-Fi and mobile data access per app, block trackers and phishing directly on your device, and measure real throughput, router latency, and bufferbloat without routing traffic through remote VPN servers.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#download">Download for Android</a>
+          <a class="btn btn-secondary" href="#privacy">Privacy architecture</a>
+        </div>
+        <p class="meta-note">ARM64 &amp; x86_64 · English &amp; Ukrainian · Light and Dark themes.</p>
+      </div>
+      <div class="hero-frame">
+        <picture>
+          <source type="image/avif" srcset="https://netscope.org.uk/images/android/overview-en.avif">
+          <source type="image/webp" srcset="https://netscope.org.uk/images/android/overview-en.webp">
+          <img src="https://netscope.org.uk/images/android/overview-en.png" width="320" height="693" fetchpriority="high" loading="eager" decoding="sync" alt="NetScope for Android overview screen showing local firewall status, traffic statistics, and protection profiles">
+        </picture>
+      </div>
+    </section>
+
+    <section aria-labelledby="firewall-heading">
+      <h2 id="firewall-heading">Local Firewall &amp; Per-App Access Rules</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Separate Wi-Fi, Cellular &amp; Screen-Off Controls</h3>
+          <p>Block mobile data or Wi-Fi per app, stop background traffic while the screen is off, and switch between protection presets or one-gesture public Wi-Fi isolation.</p>
+        </article>
+        <article class="card">
+          <h3>Signed Ad, Tracker &amp; Threat Blocklists</h3>
+          <p>Daily blocklist updates are verified with an embedded ECDSA signing key, SHA-256 checksums, and anti-rollback protection. All domain matching happens on your phone.</p>
+        </article>
+        <article class="card">
+          <h3>Domain &amp; Country Visibility Without Decrypting HTTPS</h3>
+          <p>Inspect destinations of monitored apps via plaintext TLS SNI, QUIC Initial, passive DNS cache, and an offline IP-to-country database. Payloads, passwords, and full URLs are never logged.</p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="diagnostics-heading">
+      <h2 id="diagnostics-heading">Network Diagnostics &amp; Live Monitor Without VPN</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>SpeedEngine 3 &amp; Bufferbloat Grading</h3>
+          <p>Measure download, upload, idle latency, jitter, and loaded latency with selectable data caps (Eco, Quick, Adaptive) and local CSV export.</p>
+        </article>
+        <article class="card">
+          <h3>Live Router vs. Internet Comparison</h3>
+          <p>Second-by-second paired plots of TCP latency, jitter, and failed probes to your Wi-Fi gateway and the internet help separate local Wi-Fi issues from ISP congestion.</p>
+        </article>
+        <article class="card">
+          <h3>Network Tools &amp; Offline Calculators</h3>
+          <p>My IP (IPv4/IPv6), IP/domain lookup, DNS propagation, TLS/HTTP inspector, SPF/DMARC audit, DNSBL check, outage signals, CIDR subnet calculator, MAC OUI lookup, and port reference.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="privacy" aria-labelledby="privacy-heading">
+      <h2 id="privacy-heading">Privacy by Default &amp; Open Licenses</h2>
+      <div class="card">
+        <p>NetScope uses Android’s <strong>VpnService</strong> strictly on-device (powered by Go and gVisor). Traffic is never tunneled to NetScope servers, connection logs stay in process memory by default, and local databases and preferences are excluded from Android cloud backups.</p>
+      </div>
+    </section>
+
+    <section id="download" aria-labelledby="download-heading">
+      <h2 id="download-heading">Download &amp; Release Verification</h2>
+      <div class="card">
+        <p>Install via Google Play or download the signed <code>arm64-v8a</code> APK for Android 10+. Always verify the SHA-256 signing certificate fingerprint published with each release.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="faq-heading">
+      <h2 id="faq-heading">Frequently Asked Questions</h2>
+      <details>
+        <summary>Does NetScope firewall require root access?</summary>
+        <p>No. NetScope uses the standard Android VpnService API to filter traffic locally on your phone without root privileges.</p>
+      </details>
+      <details>
+        <summary>Does NetScope send my app traffic through a remote VPN server?</summary>
+        <p>No. The local tunnel runs strictly in device memory. Allowed connections go directly to their destination servers, HTTPS is never decrypted, and message contents are never recorded.</p>
+      </details>
+      <details>
+        <summary>Can I use the speedtest and network diagnostics without enabling the VPN?</summary>
+        <p>Yes. Tests, Live diagnostics, outage tracking, and offline calculators work independently without VPN consent or Android usage-stats permission.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>NetScope · Android 10+ · Offline IP Geolocation: DB-IP City Lite (CC BY 4.0) · Blocklists: HaGeZi DNS Blocklists (GPL-3.0).</p>
+    </div>
+  </footer>
+</body>
+</html>

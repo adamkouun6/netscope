@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NetScope для Android — Локальний фаєрвол без root, спідтест і моніторинг мережі</title>
+  <meta name="description" content="Нативний Android-фаєрвол без root на базі локального VPN: окремі правила Wi-Fi та мобільної мережі, блокування трекерів і загроз, аналіз доменів і точний спідтест без реклами.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#141415">
+
+  <link rel="canonical" href="https://netscope.org.uk/android">
+  <link rel="alternate" hreflang="uk" href="https://netscope.org.uk/android">
+  <link rel="alternate" hreflang="en" href="https://netscope.org.uk/en/android">
+  <link rel="alternate" hreflang="x-default" href="https://netscope.org.uk/android">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NetScope">
+  <meta property="og:locale" content="uk_UA">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:title" content="NetScope для Android — Локальний фаєрвол і діагностика мережі">
+  <meta property="og:description" content="Контролюйте доступ програм до Wi-Fi і мобільного інтернету, блокуйте фішинг і трекери на пристрої та вимірюйте реальну швидкість і буферблоат.">
+  <meta property="og:url" content="https://netscope.org.uk/android">
+  <meta property="og:image" content="https://netscope.org.uk/og/netscope-android-1200x630.webp">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Інтерфейс NetScope для Android: локальний фаєрвол, графік трафіку та спідтест">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="NetScope для Android — Фаєрвол без root і спідтест">
+  <meta name="twitter:description" content="Локальний VPN-фаєрвол на пристрої без передачі трафіку на сторонні сервери, DNS-блоклисти та діагностика Wi-Fi/5G.">
+  <meta name="twitter:image" content="https://netscope.org.uk/og/netscope-android-1200x630.webp">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "MobileApplication",
+        "@id": "https://netscope.org.uk/android#app",
+        "name": "NetScope",
+        "alternateName": "NetScope для Android",
+        "operatingSystem": "Android 10+",
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "Network Firewall & Diagnostics",
+        "softwareVersion": "2.7.0",
+        "inLanguage": ["uk", "en"],
+        "isAccessibleForFree": true,
+        "url": "https://netscope.org.uk/android",
+        "screenshot": [
+          "https://netscope.org.uk/images/android/overview-uk.webp",
+          "https://netscope.org.uk/images/android/apps-firewall-uk.webp",
+          "https://netscope.org.uk/images/android/live-diagnostics-uk.webp",
+          "https://netscope.org.uk/images/android/speedtest-uk.webp"
+        ],
+        "featureList": [
+          "Локальний фаєрвол на базі Android VpnService без root-прав",
+          "Окремі правила доступу до Wi-Fi, мобільної мережі та при вимкненому екрані",
+          "Криптографічно підписані списки блокування реклами, трекерів і фішингу",
+          "Журнал потоків із визначенням домену (DNS, TLS SNI, QUIC) та країни IP на пристрої",
+          "Live-діагностика затримки до роутера та інтернету, спідтест SpeedEngine 3"
+        ],
+        "author": {
+          "@type": "Organization",
+          "name": "NetScope",
+          "url": "https://netscope.org.uk"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "UAH",
+          "availability": "https://schema.org/InStock"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "NetScope",
+            "item": "https://netscope.org.uk/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "NetScope для Android",
+            "item": "https://netscope.org.uk/android"
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Чи потрібен root-доступ для роботи фаєрвола NetScope?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ні. NetScope використовує стандартний системний інтерфейс Android VpnService для локальної фільтрації трафіку безпосередньо на смартфоні без root-прав."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Чи пересилає NetScope трафік моїх програм через зовнішній VPN-сервер?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ні. Локальний тунель працює виключно в пам’яті пристрою: дозволені з’єднання встановлюються напряму з кінцевими серверами, HTTPS не розшифровується, а вміст повідомлень не записується."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Чи можна користуватися спідтестом і діагностикою мережі без увімкнення VPN?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Так. Розділи «Тести», «Live», «Збої» та офлайн-калькулятори працюють незалежно й не потребують дозволу на VPN або доступу до системної статистики використання."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #141415;
+      --panel: #1a1a1c;
+      --panel-top: #232325;
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #ededed;
+      --secondary: #b9bbbf;
+      --muted: #95979b;
+      --mint: #45d483;
+      --on-mint: #0b1f14;
+    }
+    * { box-sizing: border-box; }
+    html { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+    body { margin: 0; font-size: 16px; }
+    a { color: var(--mint); }
+    :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; background: var(--mint); color: var(--on-mint); padding: 12px 16px; border-radius: 8px; font-weight: 600; text-decoration: none; }
+    .skip-link:focus { left: 16px; z-index: 100; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+    header { border-bottom: 1px solid var(--border); padding: 16px 0; }
+    nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .brand { font-weight: 700; font-size: 1.125rem; color: var(--text); text-decoration: none; }
+    .nav-links { display: flex; gap: 16px; align-items: center; list-style: none; margin: 0; padding: 0; }
+    .nav-links a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 8px; text-decoration: none; color: var(--secondary); }
+    .nav-links a:hover { color: var(--text); }
+    .hero { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 32px; align-items: center; padding: 48px 0 36px; }
+    @media (max-width: 780px) { .hero { grid-template-columns: 1fr; } }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(69, 212, 131, 0.14); color: var(--mint); font-size: 0.875rem; font-weight: 600; }
+    h1 { font-size: clamp(1.85rem, 3.6vw, 2.75rem); line-height: 1.18; margin: 14px 0 16px; }
+    h2 { font-size: 1.5rem; margin: 44px 0 16px; }
+    h3 { font-size: 1.125rem; margin: 0 0 8px; }
+    p.lead { color: var(--secondary); font-size: 1.0625rem; margin: 0 0 24px; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; }
+    .btn-primary { background: var(--mint); color: var(--on-mint); }
+    .btn-secondary { background: var(--panel-top); color: var(--text); border: 1px solid var(--border); }
+    .meta-note { margin-top: 14px; font-size: 0.875rem; color: var(--muted); }
+    .hero-frame { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; text-align: center; }
+    .hero-frame img { width: 100%; max-width: 320px; height: auto; aspect-ratio: 9 / 19.5; object-fit: cover; border-radius: 12px; background: var(--panel-top); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+    .card p { margin: 0; color: var(--secondary); font-size: 0.95rem; }
+    details { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
+    summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+    details p { margin: 10px 0 0; color: var(--secondary); }
+    footer { border-top: 1px solid var(--border); margin-top: 56px; padding: 24px 0 40px; color: var(--muted); font-size: 0.875rem; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти до основного вмісту</a>
+  <header>
+    <div class="wrap">
+      <nav aria-label="Головна навігація">
+        <a class="brand" href="https://netscope.org.uk/">NetScope</a>
+        <ul class="nav-links">
+          <li><a href="https://netscope.org.uk/">Вебдіагностика</a></li>
+          <li><a href="https://netscope.org.uk/blocklists">Списки блокування</a></li>
+          <li><a href="https://netscope.org.uk/android" aria-current="page">Android</a></li>
+          <li><a href="https://netscope.org.uk/en/android" lang="en" hreflang="en">English</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <span class="badge">Android 10+ · Версія 2.7.0 · Безкоштовно і без реклами</span>
+        <h1 id="hero-title">NetScope для Android — локальний фаєрвол без root та діагностика мережі</h1>
+        <p class="lead">Керуйте доступом кожної програми до Wi-Fi й мобільного інтернету, блокуйте трекери та фішинг на пристрої й перевіряйте швидкість, затримку до роутера та буферблоат без передачі трафіку на сторонні сервери.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#download">Завантажити для Android</a>
+          <a class="btn btn-secondary" href="#privacy">Як працює приватність</a>
+        </div>
+        <p class="meta-note">Підтримка ARM64 та x86_64 · Українська та англійська мови · Світла й темна теми.</p>
+      </div>
+      <div class="hero-frame">
+        <picture>
+          <source type="image/avif" srcset="https://netscope.org.uk/images/android/overview-uk.avif">
+          <source type="image/webp" srcset="https://netscope.org.uk/images/android/overview-uk.webp">
+          <img src="https://netscope.org.uk/images/android/overview-uk.png" width="320" height="693" fetchpriority="high" loading="eager" decoding="sync" alt="Головний екран NetScope для Android зі станом локального фаєрвола, статистикою трафіку та профілями захисту">
+        </picture>
+      </div>
+    </section>
+
+    <section aria-labelledby="firewall-heading">
+      <h2 id="firewall-heading">Локальний фаєрвол і правила доступу для кожної програми</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Окремий контроль Wi-Fi, мобільної мережі та вимкненого екрана</h3>
+          <p>Вимикайте мобільний інтернет або Wi-Fi для окремих програм, обмежуйте фонові з’єднання після вимкнення екрана та перемикайте готові профілі захисту й ізоляції мережі.</p>
+        </article>
+        <article class="card">
+          <h3>Підписані списки блокування реклами, трекерів і загроз</h3>
+          <p>Щоденні оновлення списків перевіряються криптографічним підписом ECDSA та контрольною сумою SHA-256 із захистом від відкату. Фільтрація виконується локально на телефоні.</p>
+        </article>
+        <article class="card">
+          <h3>Видимість доменів і країн без розшифрування HTTPS</h3>
+          <p>Журнал показує напрямки вибраних програм через відкритий TLS SNI, QUIC Initial, DNS-кеш і локальну базу геолокації IP. Вміст повідомлень, паролі й повні URL не записуються.</p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="diagnostics-heading">
+      <h2 id="diagnostics-heading">Діагностика з’єднання та Live-моніторинг без VPN</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Спідтест SpeedEngine 3 і оцінка буферблоату</h3>
+          <p>Вимірювання швидкості завантаження, віддачі, джитеру та затримки під навантаженням із контролем бюджету даних (Еко, Швидкий, Адаптивний) та локальною історією з експортом у CSV.</p>
+        </article>
+        <article class="card">
+          <h3>Live-порівняння роутера й інтернету</h3>
+          <p>Щосекундні парні графіки затримки TCP, джитеру та невдалих проб до шлюзу Wi-Fi й інтернету допомагають відрізнити проблему роутера від збою провайдера.</p>
+        </article>
+        <article class="card">
+          <h3>Мережеві інструменти й офлайн-калькулятори</h3>
+          <p>Мій IP (IPv4/IPv6), пошук IP і доменів, перевірка поширення DNS, TLS-сертифікатів, SPF/DMARC, DNSBL, монітор збоїв, калькулятор підмереж CIDR, MAC OUI та довідник портів.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="privacy" aria-labelledby="privacy-heading">
+      <h2 id="privacy-heading">Приватність за замовчуванням і відкриті ліцензії</h2>
+      <div class="card">
+        <p>NetScope використовує системний <strong>Android VpnService</strong> виключно локально в пам’яті пристрою (на базі Go та gVisor). Трафік не пересилається через сервери NetScope, журнал за замовчуванням зберігається лише в оперативній пам’яті, а бази даних і налаштування виключено з хмарного резервного копіювання Android.</p>
+      </div>
+    </section>
+
+    <section id="download" aria-labelledby="download-heading">
+      <h2 id="download-heading">Встановлення та перевірка підпису</h2>
+      <div class="card">
+        <p>Оберіть Google Play або прямий пакет <code>arm64-v8a</code> для сучасних смартфонів Android 10+. Перед встановленням APK звіряйте SHA-256 відбиток сертифіката публікації, зазначений на сторінці релізу.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="faq-heading">
+      <h2 id="faq-heading">Поширені запитання</h2>
+      <details>
+        <summary>Чи потрібен root-доступ для роботи фаєрвола NetScope?</summary>
+        <p>Ні. NetScope використовує стандартний системний інтерфейс Android VpnService для локальної фільтрації трафіку безпосередньо на смартфоні без root-прав.</p>
+      </details>
+      <details>
+        <summary>Чи пересилає NetScope трафік моїх програм через зовнішній VPN-сервер?</summary>
+        <p>Ні. Локальний тунель працює виключно в пам’яті пристрою: дозволені з’єднання встановлюються напряму з кінцевими серверами, HTTPS не розшифровується, а вміст повідомлень не записується.</p>
+      </details>
+      <details>
+        <summary>Чи можна користуватися спідтестом і діагностикою мережі без увімкнення VPN?</summary>
+        <p>Так. Розділи «Тести», «Live», «Збої» та офлайн-калькулятори працюють незалежно й не потребують дозволу на VPN або доступу до системної статистики використання.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>NetScope · Android 10+ · Геолокація IP на пристрої: DB-IP City Lite (CC BY 4.0) · Списки блокування: HaGeZi DNS Blocklists (GPL-3.0).</p>
+    </div>
+  </footer>
+</body>
+</html>

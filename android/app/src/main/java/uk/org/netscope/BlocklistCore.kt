@@ -18,8 +18,12 @@ import java.util.zip.GZIPInputStream
 //  - category files: gzip("NSBL" | u8 format=1 | 3 zero bytes | u32 BE count | count x i64 BE, sorted signed).
 
 object BlocklistHash {
+    private val sha256 = ThreadLocal.withInitial { MessageDigest.getInstance("SHA-256") }
+
     fun hash64(name: String): Long {
-        val d = MessageDigest.getInstance("SHA-256").digest(name.toByteArray(Charsets.US_ASCII))
+        val md = sha256.get()!!
+        md.reset()
+        val d = md.digest(name.toByteArray(Charsets.US_ASCII))
         var v = 0L
         for (i in 0 until 8) v = (v shl 8) or (d[i].toLong() and 0xFF)
         return v
@@ -152,7 +156,11 @@ object BlocklistManifests {
             Signature.getInstance("SHA256withECDSA").run { initVerify(key); update(body); verify(sig) }
         }.getOrDefault(false)
         if (!ok) throw Rejected("signature invalid")
-        return parse(String(body, Charsets.UTF_8)) to body
+        val parsed = parse(String(body, Charsets.UTF_8))
+        if (spkiBase64 == TRUSTED_SPKI_BASE64 && parsed.keyId != TRUSTED_KEY_ID) {
+            throw Rejected("unexpected keyId ${parsed.keyId}")
+        }
+        return parsed to body
     }
 
     fun parse(json: String): BlocklistManifest {

@@ -8,6 +8,11 @@ import androidx.core.database.sqlite.transaction
 // Profile retention is independent of the opt-in connection journal.
 internal class ProfileDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, "behavior_profiles.db", null, 1) {
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.enableWriteAheadLogging()
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE profiles (name TEXT PRIMARY KEY, samples TEXT NOT NULL)")
     }

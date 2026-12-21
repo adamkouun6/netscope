@@ -49,6 +49,12 @@ class SensoryEngine(context: Context) {
     private val audioExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "netscope-audio").apply { isDaemon = true }
     }
+    private val toneCache = java.util.concurrent.ConcurrentHashMap<Int, ShortArray>()
+    private val lastAudioNs = java.util.concurrent.atomic.AtomicLong(0L)
+
+    fun release() {
+        audioExecutor.shutdownNow()
+    }
 
     @Volatile var settings: UserSettings = UserSettings()
 
@@ -103,28 +109,39 @@ class SensoryEngine(context: Context) {
     }
 
     private fun playSynthesizedTone(event: SensoryEvent, isPro: Boolean, pitchStep: Int, progress: Float) {
+        val now = System.nanoTime()
+        val prev = lastAudioNs.get()
+        if (now - prev < 28_000_000L || !lastAudioNs.compareAndSet(prev, now)) return
+        if (audioExecutor.isShutdown) return
         audioExecutor.execute {
             runCatching {
                 val sampleRate = 22050
                 val vol = if (isPro) 0.22f else 0.11f
-                val samples: ShortArray = when (event) {
-                    SensoryEvent.CLOCK_TICK -> synthChirp(sampleRate, if (isPro) 1320.0 else 880.0, 420.0, 18, vol, isPro)
-                    SensoryEvent.LOW_TICK -> synthChirp(sampleRate, 280.0, 140.0, 32, vol * 1.1f, false)
-                    SensoryEvent.GESTURE_THRESHOLD -> synthChirp(sampleRate, 340.0, 760.0, 45, vol, true)
-                    SensoryEvent.RATCHET -> {
-                        val f = 320.0 + progress.coerceIn(0f, 1f) * 560.0
-                        synthChirp(sampleRate, f, f * 0.72, 20, vol * 0.9f, true)
+                val cacheKey = when (event) {
+                    SensoryEvent.RATCHET -> (event.ordinal shl 8) or (if (isPro) 0x80 else 0) or ((progress.coerceIn(0f, 1f) * 16).toInt() and 0x7F)
+                    SensoryEvent.SCALE_TICK -> (event.ordinal shl 8) or (if (isPro) 0x80 else 0) or (pitchStep.coerceIn(0, 6) and 0x7F)
+                    else -> (event.ordinal shl 8) or (if (isPro) 0x80 else 0)
+                }
+                val samples: ShortArray = toneCache.getOrPut(cacheKey) {
+                    when (event) {
+                        SensoryEvent.CLOCK_TICK -> synthChirp(sampleRate, if (isPro) 1320.0 else 880.0, 420.0, 18, vol, isPro)
+                        SensoryEvent.LOW_TICK -> synthChirp(sampleRate, 280.0, 140.0, 32, vol * 1.1f, false)
+                        SensoryEvent.GESTURE_THRESHOLD -> synthChirp(sampleRate, 340.0, 760.0, 45, vol, true)
+                        SensoryEvent.RATCHET -> {
+                            val f = 320.0 + progress.coerceIn(0f, 1f) * 560.0
+                            synthChirp(sampleRate, f, f * 0.72, 20, vol * 0.9f, true)
+                        }
+                        SensoryEvent.SCALE_TICK -> {
+                            val pentatonic = doubleArrayOf(523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66)
+                            val f = pentatonic[pitchStep.coerceIn(0, pentatonic.lastIndex)]
+                            synthChirp(sampleRate, f, f * 0.96, 55, vol, isPro)
+                        }
+                        SensoryEvent.GEIGER -> synthChirp(sampleRate, 1600.0, 900.0, 8, vol * 0.45f, true)
+                        SensoryEvent.CONFIRM, SensoryEvent.POWER_ON -> synthDualChime(sampleRate, 523.25, 783.99, 140, vol, isPro)
+                        SensoryEvent.UNDO -> synthChirp(sampleRate, 440.0, 760.0, 75, vol * 0.9f, false)
+                        SensoryEvent.REJECT, SensoryEvent.HEAVY_CLICK, SensoryEvent.POWER_OFF ->
+                            synthChirp(sampleRate, 185.0, 62.0, 110, vol * 1.25f, true)
                     }
-                    SensoryEvent.SCALE_TICK -> {
-                        val pentatonic = doubleArrayOf(523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66)
-                        val f = pentatonic[pitchStep.coerceIn(0, pentatonic.lastIndex)]
-                        synthChirp(sampleRate, f, f * 0.96, 55, vol, isPro)
-                    }
-                    SensoryEvent.GEIGER -> synthChirp(sampleRate, 1600.0, 900.0, 8, vol * 0.45f, true)
-                    SensoryEvent.CONFIRM, SensoryEvent.POWER_ON -> synthDualChime(sampleRate, 523.25, 783.99, 140, vol, isPro)
-                    SensoryEvent.UNDO -> synthChirp(sampleRate, 440.0, 760.0, 75, vol * 0.9f, false)
-                    SensoryEvent.REJECT, SensoryEvent.HEAVY_CLICK, SensoryEvent.POWER_OFF ->
-                        synthChirp(sampleRate, 185.0, 62.0, 110, vol * 1.25f, true)
                 }
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)

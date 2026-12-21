@@ -18,6 +18,8 @@
     </queries>
     <application android:label="${qaLabel}" android:allowBackup="false" android:fullBackupContent="false" android:icon="@drawable/shield"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:localeConfig="@xml/locales_config"
+        tools:ignore="UnusedAttribute"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -53,11 +55,11 @@
             android:label="@string/tile_firewall">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
-                <action android:name="uk.org.netscope.WIDGET_TOGGLE"/>
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_firewall_info"/>
         </receiver>
+        <receiver android:name=".FirewallWidgetActionReceiver" android:exported="false"/>
     </application>
 </manifest>

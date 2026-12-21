@@ -159,6 +159,8 @@ fun SmoothTrafficWave(
     val palette = LocalNetScopePalette.current
     val haptic = LocalSensory.current
     val peak = (values.maxOrNull() ?: 0L).coerceAtLeast(1L)
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
 
     Box(modifier = modifier.fillMaxWidth().height(if (LocalLayout.current.tallCharts) 164.dp else 104.dp)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -183,20 +185,18 @@ fun SmoothTrafficWave(
                 )
             }
 
-            val linePath = Path().apply {
-                moveTo(pts.first().x, pts.first().y)
-                for (i in 0 until pts.size - 1) {
-                    val midX = (pts[i].x + pts[i + 1].x) / 2f
-                    cubicTo(midX, pts[i].y, midX, pts[i + 1].y, pts[i + 1].x, pts[i + 1].y)
-                }
+            linePath.rewind()
+            linePath.moveTo(pts.first().x, pts.first().y)
+            for (i in 0 until pts.size - 1) {
+                val midX = (pts[i].x + pts[i + 1].x) / 2f
+                linePath.cubicTo(midX, pts[i].y, midX, pts[i + 1].y, pts[i + 1].x, pts[i + 1].y)
             }
 
-            val fillPath = Path().apply {
-                addPath(linePath)
-                lineTo(pts.last().x, size.height)
-                lineTo(pts.first().x, size.height)
-                close()
-            }
+            fillPath.rewind()
+            fillPath.addPath(linePath)
+            fillPath.lineTo(pts.last().x, size.height)
+            fillPath.lineTo(pts.first().x, size.height)
+            fillPath.close()
 
             drawPath(
                 path = fillPath,
@@ -229,10 +229,20 @@ fun SmoothTrafficWave(
 
         Row(Modifier.fillMaxSize()) {
             values.indices.forEach { idx ->
-                Box(Modifier.weight(1f).fillMaxHeight().clickable {
-                    haptic?.fire(SensoryEvent.CLOCK_TICK)
-                    onSelect(idx)
-                })
+                val activeSlot = idx == selectedIndex
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics {
+                            selected = activeSlot
+                            contentDescription = "${idx + 1}/${values.size}: ${bytes(values[idx])}"
+                        }
+                        .clickable(role = Role.Button) {
+                            haptic?.fire(SensoryEvent.CLOCK_TICK)
+                            onSelect(idx)
+                        }
+                )
             }
         }
     }
@@ -266,7 +276,7 @@ fun RuleMicroButton(
     }
     val fg = when {
         !dangerWhenOff && active -> palette.cyan
-        active -> if (symbol == 0) palette.mintBright else palette.muted
+        active -> palette.mintBright
         dangerWhenOff -> palette.warn
         else -> palette.muted
     }

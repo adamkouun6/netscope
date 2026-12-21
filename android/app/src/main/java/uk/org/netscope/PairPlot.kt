@@ -11,6 +11,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -107,6 +111,24 @@ internal fun PairPlot(key: Metric, chart: State<ChartWindow?>, r: Resources, com
                     Text("0",color=p.secondary,fontSize=14.sp)
                 }
                 Canvas(Modifier.weight(1f).height(height).padding(vertical=8.dp,horizontal=4.dp)
+                    .semantics {
+                        val rVal = local?.let { number(it, r) + " $unit" } ?: "—"
+                        val iVal = net?.let { number(it, r) + " $unit" } ?: "—"
+                        val tStr = clockLabel(max(line.start, slot * line.step), true)
+                        contentDescription = if (en) "$title at $tStr: Router $rVal, Internet $iVal"
+                            else "$title о $tStr: Роутер $rVal, Інтернет $iVal"
+                        customActions = listOf(
+                            CustomAccessibilityAction(if (en) "Earlier interval" else "Попередній інтервал") {
+                                val next = ((selected ?: line.end) - line.step).coerceAtLeast(line.start)
+                                cursor.value = next
+                                true
+                            },
+                            CustomAccessibilityAction(if (en) "Latest interval" else "До останніх даних") {
+                                cursor.value = null
+                                true
+                            }
+                        )
+                    }
                     .pointerInput(Unit) { detectTapGestures { select(it.x,size.width) } }
                     .pointerInput(Unit) { detectHorizontalDragGestures { change,_ -> select(change.position.x,size.width) } }) {
                     fun x(t: Long) = size.width * (t-line.start)/(line.end-line.start)

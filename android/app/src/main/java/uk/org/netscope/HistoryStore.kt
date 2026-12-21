@@ -385,7 +385,6 @@ private class NetScopeDbHelper(context: Context) : SQLiteOpenHelper(context, "ne
             )
             """.trimIndent()
         )
-        db.execSQL("CREATE INDEX idx_hourly_time ON hourly_stats(hour_utc)")
         db.execSQL(
             """
             CREATE TABLE flow_details (

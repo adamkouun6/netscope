@@ -38,7 +38,6 @@
     <string name="live_offline">Офлайн</string>
     <string name="live_unresponsive">Немає відповіді</string>
     <string name="live_inactive">Неактивно</string>
-    <string name="live_poor">Погіршення / офлайн</string>
     <string name="live_overview">Загальні оцінки</string>
     <string name="live_score">Оцінка Live</string>
     <string name="live_reliability">Надійність</string>
@@ -92,6 +91,5 @@
     <string name="live_probe_help">Щосекунди перевіряємо TCP-з’єднання. Втрати показують частку невдалих проб із останніх 30. Лаг враховує затримку, подвійний джитер і штраф за втрати. Якщо шлюз не відповідає або немає доступу до локальної мережі, його дані пропускаємо.</string>
     <string name="live_speed_help" formatted="false">Логарифмічна оцінка враховує завантаження (65 %) і віддачу (35 %). Live використовує результат із вкладки «Тести» або власного вимірювання до 15 хвилин у тій самій мережі.</string>
     <string name="live_events">Події</string>
-    <string name="live_network">Зміна мережі</string>
     <string name="live_privacy">Live перевіряє доступ до шлюзу, Cloudflare і Google та запитує публічну IP-адресу в NetScope.</string>
 </resources>

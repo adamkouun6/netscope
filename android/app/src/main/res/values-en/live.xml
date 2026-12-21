@@ -38,7 +38,6 @@
     <string name="live_offline">Offline</string>
     <string name="live_unresponsive">Unresponsive</string>
     <string name="live_inactive">Inactive</string>
-    <string name="live_poor">Degraded / Offline</string>
     <string name="live_overview">Score overview</string>
     <string name="live_score">Live Score</string>
     <string name="live_reliability">Reliability</string>
@@ -92,6 +91,5 @@
     <string name="live_probe_help">TCP checks run every second. Loss is the failure rate over the last 30 probes. Lag includes latency, twice the jitter and a loss penalty. Unresponsive gateways and unavailable local network access are excluded.</string>
     <string name="live_speed_help" formatted="false">The logarithmic score combines download (65 %) and upload (35 %). Live uses measurements from Tests or Live for up to 15 minutes on the same network.</string>
     <string name="live_events">Events</string>
-    <string name="live_network">Network change</string>
     <string name="live_privacy">Live checks the gateway, Cloudflare and Google and requests your public IP from NetScope.</string>
 </resources>

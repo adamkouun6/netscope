@@ -76,4 +76,42 @@ class AuditRegressionTest {
             executor.shutdownNow()
         }
     }
+
+    @Test fun apiEndpointValidatorRejectsUnsafeUrlsAndPrivateHosts() {
+        assertTrue(NetScopeApi.isSafeEndpointUrl("https://v4.netscope.org.uk/api/ip", "netscope.org.uk"))
+        assertTrue(NetScopeApi.isSafeEndpointUrl("https://netscope.org.uk/api/ip", "netscope.org.uk"))
+        assertTrue(NetScopeApi.isSafeEndpointUrl("https://speed.cloudflare.com/__down?bytes=0"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("http://netscope.org.uk/api/ip", "netscope.org.uk"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("https://evil.example/api/ip", "netscope.org.uk"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("https://netscope.org.uk.evil.example/api/ip", "netscope.org.uk"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("https://127.0.0.1/admin"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("https://192.168.1.1/status"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("https://10.88.0.1/status"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("https://[::1]/status"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("https://user:pass@netscope.org.uk/api/ip", "netscope.org.uk"))
+        assertFalse(NetScopeApi.isSafeEndpointUrl("https://localhost/api/ip"))
+    }
+
+    @Test fun speedCsvNeutralizesFormulaInjection() {
+        val sample = SpeedMeasurement(
+            timestamp = 1765800000000L,
+            nodeId = "=cmd",
+            nodeName = "+SUM(A1:A2)\nline2",
+            mode = SpeedTestMode.QUICK,
+            idleMs = 10.0,
+            jitterMs = 1.0,
+            downloadMbps = 50.0,
+            uploadMbps = 20.0,
+            loadedLatencyMs = 15.0,
+            grade = "A+",
+            score = 95,
+            bytesTransferred = 1024L,
+            radio = RadioSnapshot("Wi-Fi", true, false),
+            radioVerdict = "ok"
+        )
+        val csv = SpeedEngine.exportCsv(listOf(sample))
+        val lines = csv.trim().lines()
+        assertEquals(2, lines.size)
+        assertTrue(lines[1].contains("'=cmd,'+SUM(A1:A2) line2,QUICK"))
+    }
 }

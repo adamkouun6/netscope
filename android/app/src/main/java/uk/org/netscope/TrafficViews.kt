@@ -1,6 +1,7 @@
 package uk.org.netscope
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.relocation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,13 +84,13 @@ fun ReportCard(traffic: Traffic, transport: Transport, isEn: Boolean = false) {
             fontWeight = FontWeight.Medium
         )
         Text(
-            bytes(usage.total),
+            bytes(usage.total, isEn),
             fontSize = 34.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace
         )
         Text(
-            "↓ ${bytes(usage.down)}      ↑ ${bytes(usage.up)}",
+            "↓ ${bytes(usage.down, isEn)}      ↑ ${bytes(usage.up, isEn)}",
             color = palette.muted,
             fontFamily = FontFamily.Monospace,
             fontSize = 13.sp
@@ -102,13 +103,13 @@ fun ReportCard(traffic: Traffic, transport: Transport, isEn: Boolean = false) {
                 trackColor = if (usage.total == 0L) palette.pillBg else palette.violet.copy(alpha = 0.55f)
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Wi-Fi  ${bytes(traffic.wifi.total)}", color = palette.mint, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                Text("${if (isEn) "Mobile" else "Мобільна"}  ${bytes(traffic.cellular.total)}", color = palette.violet, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                Text("Wi-Fi  ${bytes(traffic.wifi.total, isEn)}", color = palette.mint, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                Text("${if (isEn) "Mobile" else "Мобільна"}  ${bytes(traffic.cellular.total, isEn)}", color = palette.violet, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
             }
         }
         Text(
             if (isEn) "Android system stats may update with a slight delay." else "Системні дані Android можуть оновлюватися із затримкою.",
-            color = palette.muted.copy(alpha = 0.8f),
+            color = palette.muted,
             fontSize = 11.sp
         )
     }
@@ -243,15 +244,16 @@ fun AppDetails(
                     }
                 }
                 HorizontalDivider(color = palette.panelBorder)
+                val linkName = status.link.displayName(isEn)
                 Text(
                     when {
                         status.error != null -> if (isEn) "Firewall error" else "Помилка фаєрвола"
                         status.snoozeUntilMs > android.os.SystemClock.elapsedRealtime() -> if (isEn) "Firewall paused" else "Фаєрвол на паузі"
                         !status.active -> if (isEn) "Firewall off" else "Фаєрвол вимкнено"
-                        status.standby -> "${if (isEn) "Standby" else "Очікування"} • ${status.link.label}"
-                        app.pkg in status.blocked -> "${if (isEn) "Blocked" else "Заблоковано"} • ${status.link.label}"
-                        app.pkg in status.monitored -> "${if (isEn) "Monitoring" else "Моніторинг"} • ${status.link.label}"
-                        else -> "${if (isEn) "Allowed" else "Дозволено"} • ${status.link.label}"
+                        status.standby -> "${if (isEn) "Standby" else "Очікування"} • $linkName"
+                        app.pkg in status.blocked -> "${if (isEn) "Blocked" else "Заблоковано"} • $linkName"
+                        app.pkg in status.monitored -> "${if (isEn) "Monitoring" else "Моніторинг"} • $linkName"
+                        else -> "${if (isEn) "Allowed" else "Дозволено"} • $linkName"
                     },
                     color = when {
                         status.error != null -> androidx.compose.material3.MaterialTheme.colorScheme.error
@@ -263,13 +265,17 @@ fun AppDetails(
                     fontWeight = FontWeight.SemiBold
                 )
                 if (NativeStack.available) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (isEn) "Connection monitoring" else "Моніторинг з'єднань", Modifier.weight(1f))
-                        Switch(
-                            checked = mask and 4 != 0,
-                            onCheckedChange = { toggle(4) },
-                            modifier = Modifier.semantics { contentDescription = "Моніторинг з'єднань" }
-                        )
+                    val monChecked = mask and 4 != 0
+                    val monLabel = if (isEn) "Connection monitoring" else "Моніторинг з'єднань"
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(value = monChecked, role = Role.Switch, onValueChange = { toggle(4) }),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(monLabel, Modifier.weight(1f))
+                        Switch(checked = monChecked, onCheckedChange = null)
                     }
                     Text(
                         if (isEn) "Local VPN forwards TCP/UDP, resolves domains (TLS SNI, QUIC, cache) and IP country. HTTPS is never decrypted."
@@ -278,15 +284,31 @@ fun AppDetails(
                         color = palette.muted
                     )
                 }
-                for (bit in listOf(1, 2)) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (bit == 1) (if (isEn) "Allow Wi-Fi" else "Дозволити Wi-Fi")
-                        else (if (isEn) "Allow Mobile data" else "Дозволити мобільну мережу"),
-                        Modifier.weight(1f)
-                    )
-                    Switch(checked = mask and bit == 0, onCheckedChange = { toggle(bit) })
+                for (bit in listOf(1, 2)) {
+                    val allowedBit = mask and bit == 0
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(value = allowedBit, role = Role.Switch, onValueChange = { toggle(bit) }),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (bit == 1) (if (isEn) "Allow Wi-Fi" else "Дозволити Wi-Fi")
+                            else (if (isEn) "Allow Mobile data" else "Дозволити мобільну мережу"),
+                            Modifier.weight(1f)
+                        )
+                        Switch(checked = allowedBit, onCheckedChange = null)
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val screenOffChecked = mask and 8 != 0
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(value = screenOffChecked, role = Role.Switch, onValueChange = { toggle(8) }),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(if (isEn) "Block when screen is off" else "Блокувати при вимкненому екрані")
                         Text(
@@ -296,7 +318,7 @@ fun AppDetails(
                             fontSize = 11.sp
                         )
                     }
-                    Switch(checked = mask and 8 != 0, onCheckedChange = { toggle(8) })
+                    Switch(checked = screenOffChecked, onCheckedChange = null)
                 }
             }
         },
@@ -422,36 +444,60 @@ fun EventRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (onToggleBlockDomain != null && event.domain != null) {
-                    Text(
-                        if (globalDomain) (if (isEn) "Global domain rule ›" else "Спільне правило домену ›")
-                        else if (isDomainBlocked) (if (isEn) "Unblock domain" else "Розблокувати домен")
-                        else (if (isEn) "Block domain" else "Блок. домен"),
-                        color = if (isDomainBlocked) palette.mint else palette.warn,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onToggleBlockDomain(event.domain) }
-                    )
+                    Box(
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { onToggleBlockDomain(event.domain) }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (globalDomain) (if (isEn) "Global domain rule ›" else "Спільне правило домену ›")
+                            else if (isDomainBlocked) (if (isEn) "Unblock domain" else "Розблокувати домен")
+                            else (if (isEn) "Block domain" else "Блок. домен"),
+                            color = if (isDomainBlocked) palette.mint else palette.warn,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
                 if (onToggleBlockCountry != null && event.country != null) {
-                    Text(
-                        if (globalCountry) (if (isEn) "Global country rule ›" else "Спільне правило країни ›")
-                        else if (isCountryBlocked) (if (isEn) "Unblock ${event.country}" else "Розбл. ${event.country}")
-                        else (if (isEn) "Block ${event.country}" else "Блок. ${event.country}"),
-                        color = if (isCountryBlocked) palette.mint else palette.warn,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onToggleBlockCountry(event.country) }
-                    )
+                    Box(
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { onToggleBlockCountry(event.country) }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (globalCountry) (if (isEn) "Global country rule ›" else "Спільне правило країни ›")
+                            else if (isCountryBlocked) (if (isEn) "Unblock ${event.country}" else "Розбл. ${event.country}")
+                            else (if (isEn) "Block ${event.country}" else "Блок. ${event.country}"),
+                            color = if (isCountryBlocked) palette.mint else palette.warn,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
                 if (onLookup != null) {
                     val target = event.domain ?: event.address
-                    Text(
-                        if (isEn) "Inspect ↗" else "Перевірити ↗",
-                        color = palette.mint,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { onLookup(target) }
-                    )
+                    Box(
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { onLookup(target) }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (isEn) "Inspect ↗" else "Перевірити ↗",
+                            color = palette.mint,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
