@@ -8,6 +8,13 @@ import {blocklistPages} from './services/blocklists-page.mjs';
 import {exporter} from './services/metrics.mjs';
 import {staticPolicy,telemetry} from './services/runtime.mjs';
 import {fork} from 'node:child_process';
+import ipaddr from 'ipaddr.js';
+
+const edgeRanges = new Set(['private', 'loopback', 'uniqueLocal']);
+function privatePeer(address) {
+  if (!address || !ipaddr.isValid(address)) return false;
+  return edgeRanges.has(ipaddr.process(address).range());
+}
 
 const dev = process.argv.includes('--dev');
 process.env.NETSCOPE_GEO_WORKER=(!dev&&!process.env.CI&&process.env.GEO_MONITOR!=='0')?'1':'0';
@@ -96,8 +103,9 @@ const server = createServer({ requestTimeout: 70_000, headersTimeout: 66_000 }, 
   }
   request.headers['x-netscope-lab']=features.lab?'1':'0';
   const edgeIp = request.headers['x-netdiag-edge-ip'];
-  const trustEdge = process.env.TRUST_PRIVATE_EDGE === '1';
   const peer = request.socket.remoteAddress;
+  // Trust the edge header only from a private peer (the gateway), never from a public client.
+  const trustEdge = process.env.TRUST_PRIVATE_EDGE === '1' && privatePeer(peer);
   delete request.headers['x-netdiag-edge-ip'];
   delete request.headers['x-netdiag-client-ip'];
   const clientIp = trustEdge && typeof edgeIp === 'string' && isIP(edgeIp) ? edgeIp : peer;
