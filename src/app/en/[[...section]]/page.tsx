@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 import nodePath from 'node:path';
 import {notFound} from 'next/navigation';
 import {Dashboard} from '@/components/dashboard';
+import {EarlyIdentity} from '@/components/early-identity';
 import {Handbook} from '@/components/handbook';
 import {metadataFor,pageMetadata,pages,pathFor,routeKey} from '@/lib/site';
 import type {Dataset} from '@/lib/analytics';
@@ -32,6 +33,7 @@ export default async function EnglishPage({params}:Props){
  const path='/'+((await params).section||[]).join('/');
  if(manual[path])return <Handbook about={path==='/about'}/>;
  const initial=routeKey(path)??notFound();
+ if(initial==='overview')return <><EarlyIdentity/><Dashboard initial={initial}/></>;
  if(!initial.startsWith('analytics/'))return <Dashboard initial={initial}/>;
  const topic=initial.split('/')[1];
  const dataset=['ukraine','global','compare'].includes(topic)?'speed':topic;

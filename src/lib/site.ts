@@ -34,8 +34,15 @@ export function localized(path:string,en:boolean){
  return en?'/en'+(base==='/'?'':base):base;
 }
 export function alternates(path:string,en=false){
- const languages={uk:origin+localized(path,false),en:origin+localized(path,true)};
+ // x-default: Ukrainian is the primary audience and the unprefixed URL.
+ const languages={uk:origin+localized(path,false),en:origin+localized(path,true),'x-default':origin+localized(path,false)};
  return {canonical:en?languages.en:languages.uk,languages}
+}
+// Next prints the root URL without its trailing slash. Leave an equivalent href alone:
+// React 19 re-inserts a head <link> whose href was changed, duplicating canonical/hreflang.
+export function setHref(selector:string,url:string){
+ const link=document.querySelector<HTMLLinkElement>(selector);
+ if(link&&link.href!==new URL(url).href)link.setAttribute('href',url);
 }
 export function routeKey(path:string){
  path=localized(path,false);

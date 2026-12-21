@@ -13,7 +13,7 @@ import {Guide} from './guide';
 import {useLatency} from './use-latency';
 import {useTranslator,setLanguage,restoreLanguage,syncTitle,translate} from './language';
 import {menu,modes,calculators,type Topic,type ToolMode,type CalculatorId} from './topics';
-import {metadataFor,pages,pathFor,routeKey} from '@/lib/site';
+import {metadataFor,pages,pathFor,routeKey,setHref} from '@/lib/site';
 import {Favorites} from './favorites';
 import dynamic from 'next/dynamic';
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -405,10 +405,10 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
     const meta=metadataFor(key);
     const languages=meta.alternates.languages;
     meta.alternates.canonical=tr===translate?languages.en:languages.uk;
-    for(const [language,url] of Object.entries(languages))document.querySelector('link[hreflang="'+language+'"]')?.setAttribute('href',url);
+    for(const [language,url] of Object.entries(languages))setHref('link[hreflang="'+language+'"]',url);
     const title=tr(pages[key][0])+' · NetScope';
 
-    document.querySelector('link[rel="canonical"]')?.setAttribute('href',meta.alternates.canonical);
+    setHref('link[rel="canonical"]',meta.alternates.canonical);
     document.querySelector('meta[property="og:url"]')?.setAttribute('content',meta.alternates.canonical);
     document.querySelector('meta[property="og:locale"]')?.setAttribute('content',tr===translate?'en_US':'uk_UA');
     for(const field of ['title','description'] as const){
@@ -567,7 +567,8 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
             </div>
             <h2 className="label">{tr('Ваша IP-адреса')}</h2>
               <div className="row">
-                <div className={'ip'+(loading?' skeleton':address&&address.length>15&&!ipHidden?' long':'')}>{ipHidden && (address || identity?.ip) ? '•••.•••.•••.•••' : (address||identity?.ip||'—')}</div>
+                {/* early-identity.tsx may paint the IP here before hydration */}
+                <div suppressHydrationWarning className={'ip'+(loading?' skeleton':address&&address.length>15&&!ipHidden?' long':'')}>{ipHidden && (address || identity?.ip) ? '•••.•••.•••.•••' : (address||identity?.ip||'—')}</div>
                 <button type="button" className="round copy" disabled={!address} aria-label={tr(copyLabel)} title={tr(copyLabel)} onClick={()=>address&&void copy(address,'IP скопійовано')}>
                   {clipStatus==='IP скопійовано'?<Check/>:<Copy/>}
                 </button>

@@ -1,5 +1,5 @@
 'use client';
-import {alternates,localized} from '@/lib/site';
+import {alternates,localized,setHref} from '@/lib/site';
 
 import {useEffect,useState} from 'react';
 import {Activity,ArrowUpRight,BookOpen,Globe2,Radio,Gauge,ShieldCheck,Route,Mail,ChartColumn} from 'lucide-react';
@@ -63,11 +63,12 @@ export function Handbook({about=false}:{about?:boolean}){
   },[]);
   useEffect(()=>{
     const {canonical}=alternates(about?'/about':'/guide',en);
-    document.querySelector('link[rel="canonical"]')?.setAttribute('href',canonical);
+    setHref('link[rel="canonical"]',canonical);
     document.querySelector('meta[property="og:url"]')?.setAttribute('content',canonical);
   },[about,en]);
   useEffect(()=>syncTitle(title+' · NetScope'),[title]);
   return <div className="reader">
+    <a href="#start" className="skip-link">{t('Перейти до вмісту','Skip to content')}</a>
     <header><a className="brand" href={localized('/',en)}><span className="brand-icon"><Activity size={22}/></span>NetScope</a>
       <a href={localized(about?'/guide':'/about',en)}>{about?guide:aboutTitle}</a>
       <a className="button" href={localized(about?'/about':'/guide',!en)} lang={en?'uk':'en'}>{en?'UA':'EN'}</a>

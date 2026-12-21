@@ -88,7 +88,7 @@ export function layout({ en, title, about, path, body, noindex = false }) {
   return `<!doctype html><html lang="${en ? 'en' : 'uk'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · NetScope</title>
 <link rel="icon" href="/favicon.ico">
 <meta name="description" content="${about}">${noindex ? '<meta name="robots" content="noindex">' : ''}<link rel="canonical" href="https://netscope.org.uk${base}/${path}">
-<link rel="alternate" hreflang="uk" href="https://netscope.org.uk/${path}"><link rel="alternate" hreflang="en" href="https://netscope.org.uk/en/${path}">
+<link rel="alternate" hreflang="uk" href="https://netscope.org.uk/${path}"><link rel="alternate" hreflang="en" href="https://netscope.org.uk/en/${path}"><link rel="alternate" hreflang="x-default" href="https://netscope.org.uk/${path}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="NetScope"><meta property="og:locale" content="${en ? 'en_US' : 'uk_UA'}">
 <meta property="og:url" content="https://netscope.org.uk${base}/${path}"><meta property="og:title" content="${title} · NetScope"><meta property="og:description" content="${about}">
 <meta property="og:image" content="https://netscope.org.uk/social.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="NetScope — IP, DNS, Speed Test, Status">
@@ -113,11 +113,12 @@ p{margin:0 0 .8rem;color:var(--muted)}
 a.mail{color:var(--accent);font-weight:600;text-decoration:none}
 a.mail:hover{text-decoration:underline}
 .foot{max-width:860px;margin:0 auto 32px;padding:0 20px;display:flex;gap:16px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
-.foot a{color:var(--muted);text-decoration:none}
+.foot a{display:inline-flex;align-items:center;min-height:24px;color:var(--muted);text-decoration:none}
+.skip{position:absolute;left:-9999px}.skip:focus{left:10px;top:10px;z-index:2;padding:8px 16px;border-radius:8px;background:var(--fg);color:var(--bg)}
 .foot a:hover{color:var(--accent)}
 @media(max-width:600px){main{margin:16px 12px 32px}}
 </style>
-<header><div class="bar"><a class="brand" href="${base||'/'}"><i>N</i>Net<span>Scope</span></a><nav class="links" aria-label="${en ? 'Navigation' : 'Навігація'}"><a href="${base||'/'}">${en ? 'My IP' : 'Мій IP'}</a><a href="${base}/speed">${en ? 'Speed test' : 'Спідтест'}</a><a href="${base}/outages">${en ? 'Outages' : 'Збої'}</a><a href="${en?'':'/en'}/${path}">${en ? 'UA' : 'EN'}</a></nav></div></header>
-<main>${body}</main>
+<a class="skip" href="#main">${en ? 'Skip to content' : 'Перейти до вмісту'}</a><header><div class="bar"><a class="brand" href="${base||'/'}"><i>N</i>Net<span>Scope</span></a><nav class="links" aria-label="${en ? 'Navigation' : 'Навігація'}"><a href="${base||'/'}">${en ? 'My IP' : 'Мій IP'}</a><a href="${base}/speed">${en ? 'Speed test' : 'Спідтест'}</a><a href="${base}/outages">${en ? 'Outages' : 'Збої'}</a><a href="${en?'':'/en'}/${path}" lang="${en ? 'uk' : 'en'}">${en ? 'UA' : 'EN'}</a></nav></div></header>
+<main id="main">${body}</main>
 <footer class="foot"><a href="${base}/privacy">${en ? 'Privacy' : 'Приватність'}</a><a href="${base}/terms">${en ? 'Terms of use' : 'Умови використання'}</a><a href="${base}/about">${en ? 'About us' : 'Про нас'}</a><a href="${base}/guide">${en ? 'Network guide' : 'Посібник'}</a></footer></html>`;
 }
