@@ -6,6 +6,8 @@ x-app-image: &app-image
       NEXT_PUBLIC_NODE_DNIPRO: ${NEXT_PUBLIC_NODE_DNIPRO:-}
       NEXT_PUBLIC_NODE_LVIV: ${NEXT_PUBLIC_NODE_LVIV:-}
       NEXT_PUBLIC_NODE_ODESA: ${NEXT_PUBLIC_NODE_ODESA:-}
+      NEXT_PUBLIC_UMAMI_WEBSITE_ID: ${NEXT_PUBLIC_UMAMI_WEBSITE_ID:-}
+      NEXT_PUBLIC_UMAMI_DOMAINS: ${NEXT_PUBLIC_UMAMI_DOMAINS:-}
   image: netscope:3.2
   restart: unless-stopped
   cap_drop: [ALL]
@@ -17,6 +19,8 @@ services:
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      # Umami dashboard host, e.g. stats.netscope.org.uk. The default is a local http-only name.
+      STATS_ADDRESS: ${STATS_ADDRESS:-http://stats.localhost}
     ports:
       - "${HTTP_PORT:-8080}:80"
       - "${HTTPS_PORT:-8443}:443"
@@ -148,6 +152,47 @@ services:
       retries: 5
     networks: [storage]
 
+  # Self-hosted visitor statistics. Not started by default:
+  #   docker compose -p netscope --profile stats up -d umami
+  # The tracker is served same-origin via the gateway (/_m/*), the dashboard on STATS_ADDRESS.
+  umami-db:
+    image: postgres:17-alpine
+    profiles: [stats]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:-}
+    volumes:
+      - umami-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U umami -d umami"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [stats-db]
+
+  umami:
+    image: ghcr.io/umami-software/umami:3.5.1
+    profiles: [stats]
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:-}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:-}
+      TWO_FACTOR_ENCRYPTION_KEY: ${UMAMI_2FA_KEY:-}
+      DISABLE_TELEMETRY: '1'
+      DISABLE_UPDATES: '1'
+    depends_on:
+      umami-db: { condition: service_healthy }
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://127.0.0.1:3000/api/heartbeat >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    networks: [ingress, stats-db]
+
   dns-observer:
     <<: *app-image
     profiles: [dns]
@@ -172,6 +217,8 @@ networks:
   web-egress:
   probe-egress:
   dns-ingress:
+  stats-db:
+    internal: true
 
 volumes:
   intel-data:
@@ -182,4 +229,5 @@ volumes:
   analytics-backups:
   caddy-data:
   caddy-config:
+  umami-db:
 

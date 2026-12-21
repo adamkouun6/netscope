@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Play,SlidersHorizontal,Globe,Wifi,History,Square,ChevronDown,X,Trash2 } from 'lucide-react';
 import {Insights,Trends} from './speed-insights';
 import {runSpeedV2} from '@/lib/speed-v2';
+import {beginMeasurement} from '@/lib/measuring';
 import {initialBudget,modes} from '@/lib/performance';
 import {ids,nodes} from '@/lib/nodes';
 import type {SpeedMode} from '@/lib/contracts';
@@ -174,6 +175,7 @@ export default function SpeedPanel({ launch=false,lab,admin,profile,profileLoadi
   }
   const phase=picking?1:running?progress.stage+2:0;
   const busy=running||picking;
+  useEffect(()=>busy?beginMeasurement():undefined,[busy]);
   const finished=result&&!busy?result:null;
   const quality=finished?assess(finished):null;
   const cap=server==='local'?Math.min(32,budget):budget;

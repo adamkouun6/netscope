@@ -4,6 +4,7 @@ import {useTranslator,locale} from './language';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Download, Play, Square, Globe2, Timer, SlidersHorizontal, Maximize, Minimize } from 'lucide-react';
 import { latencySample } from '@/lib/client';
+import {beginMeasurement} from '@/lib/measuring';
 import {monitorDownload,monitorUpload,trafficMiB} from '@/lib/monitor-speed';
 import { endpoints, ids, nodes, type NodeId } from '@/lib/nodes';
 import { interval, stats, variations, type Point } from '@/lib/stability';
@@ -100,6 +101,7 @@ export default function MonitorPanel({ onStateChange }: { onStateChange?: (state
   const [sessionSpeed,setSessionSpeed]=useState(true);
   const [points,set] = useState<Point[]>([]);
   const [running,run] = useState(false);
+  useEffect(()=>running?beginMeasurement():undefined,[running]);
   const [expanded,showSettings]=useState(false);
   const board=useRef<HTMLDivElement>(null);
   const [wide,setWide]=useState(false);

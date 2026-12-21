@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import {origin} from '@/lib/site';
+import {SiteStats} from '@/components/site-stats';
 import '../globals.css';
 
 export const metadata: Metadata = {
@@ -18,5 +19,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="uk" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('netscope-theme')==='black'||(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).get('preview')==='graphite'))document.documentElement.dataset.theme='black'}catch{}" }} /></head><body>{children}</body></html>;
+  return <html lang="uk" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('netscope-theme')==='black'||(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).get('preview')==='graphite'))document.documentElement.dataset.theme='black'}catch{}" }} /></head><body>{children}<SiteStats/></body></html>;
 }

@@ -8,6 +8,21 @@
     }
   }
 }
+
+# Umami (profile "stats"). Strip client-supplied IP headers that Umami would trust
+# before X-Real-IP, so visitors cannot fake their address or country.
+(umami) {
+  reverse_proxy umami:3000 {
+    header_up -True-Client-Ip
+    header_up -Cf-Connecting-Ip
+    header_up -Fastly-Client-Ip
+    header_up -X-Nf-Client-Connection-Ip
+    header_up -Do-Connecting-Ip
+    header_up -X-Appengine-User-Ip
+    header_up X-Real-Ip {remote_host}
+  }
+}
+
 {$SITE_ADDRESS} {
   # www.<domain> -> <domain>, keeps path and query (no-op for other hosts)
   @www header_regexp www Host ^www\.(.+)$
@@ -36,6 +51,16 @@
     header @text Content-Type "text/plain; charset=utf-8"
     file_server
   }
+  # Umami tracker and collector, same origin as the site: no extra DNS lookup,
+  # TLS handshake or CSP entry. Only these two paths reach Umami from here.
+  handle /_m/s.js {
+    rewrite * /script.js
+    import umami
+  }
+  handle /_m/api/send {
+    rewrite * /api/send
+    import umami
+  }
   @lab path /api/local-lab /api/local-lab/* /api/speed-session /api/download /api/upload
   respond @lab 404
   encode zstd gzip
@@ -57,4 +82,13 @@
 		lb_try_interval 250ms
 		header_up X-NetDiag-Edge-IP {remote_host}
 	}
+}
+
+# Umami dashboard (login page and reports). DNS only, no Cloudflare proxy.
+{$STATS_ADDRESS:http://stats.localhost} {
+  @secure protocol https
+  header @secure Strict-Transport-Security "max-age=15552000"
+  header -X-Powered-By
+  encode zstd gzip
+  import umami
 }
