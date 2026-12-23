@@ -250,18 +250,24 @@ fun HoldToPowerShieldCard(
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(5, 15, 60).forEach { mins ->
+                            val label = if (isEn) "${mins}m" else "$mins хв"
+                            val desc = if (isEn) "Pause protection for $mins minutes" else "Призупинити захист на $mins хв"
                             Box(
                                 Modifier
+                                    .heightIn(min = 48.dp)
+                                    .widthIn(min = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .border(1.dp, palette.panelBorder, RoundedCornerShape(8.dp))
-                                    .clickable {
+                                    .semantics { contentDescription = desc }
+                                    .clickable(role = Role.Button) {
                                         sensory?.fire(SensoryEvent.CONFIRM)
                                         onSnooze(mins)
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    if (isEn) "${mins}m" else "$mins хв",
+                                    label,
                                     color = palette.onSurface,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
@@ -379,6 +385,8 @@ fun LiveOscilloscopeCard(
     val latest = samples.lastOrNull() ?: LiveSpeedSample(0L, 0L)
     val inspected = if (scrubIdx in samples.indices) samples[scrubIdx] else latest
     val maxBps = (samples.maxOfOrNull { maxOf(it.rxBps, it.txBps) } ?: 0L).coerceAtLeast(32_768L)
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
 
     GlassCard {
         TransferReadings(inspected.rxBps, inspected.txBps, isEn, perSecond = true)
@@ -387,6 +395,25 @@ fun LiveOscilloscopeCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (LocalLayout.current.tallCharts) 144.dp else 88.dp)
+                .semantics {
+                    val downStr = bytes(inspected.rxBps, isEn) + if (isEn) "/s" else "/с"
+                    val upStr = bytes(inspected.txBps, isEn) + if (isEn) "/s" else "/с"
+                    val at = if (scrubIdx in samples.indices) "-${samples.size - 1 - scrubIdx}s" else (if (isEn) "now" else "зараз")
+                    contentDescription = if (isEn) "Live speed chart ($at): download $downStr, upload $upStr"
+                        else "Графік швидкості ($at): отримання $downStr, надсилання $upStr"
+                    customActions = buildList {
+                        if (samples.isNotEmpty()) {
+                            add(CustomAccessibilityAction(if (isEn) "Previous second" else "Попередня секунда") {
+                                scrubIdx = if (scrubIdx <= 0) samples.lastIndex else scrubIdx - 1
+                                true
+                            })
+                            add(CustomAccessibilityAction(if (isEn) "Latest reading" else "Остання точка") {
+                                scrubIdx = -1
+                                true
+                            })
+                        }
+                    }
+                }
                 .pointerInput(samples.size) {
                     detectHorizontalDragGestures(
                         onDragEnd = { scrubIdx = -1 },
@@ -419,30 +446,32 @@ fun LiveOscilloscopeCard(
             }
 
             fun drawBezier(selector: (LiveSpeedSample) -> Long, color: Color, fillAlpha: Float) {
-                val pts = samples.mapIndexed { i, s ->
-                    val ratio = (selector(s).toFloat() / maxBps.toFloat()).coerceIn(0f, 1f)
-                    Offset(i * dx, h - 6f - ratio * (h - 14f))
-                }
-                val path = Path().apply {
-                    moveTo(pts.first().x, pts.first().y)
-                    for (i in 1 until pts.size) {
-                        val prev = pts[i - 1]
-                        val cur = pts[i]
-                        val cx = (prev.x + cur.x) * 0.5f
-                        cubicTo(cx, prev.y, cx, cur.y, cur.x, cur.y)
+                linePath.rewind()
+                var prevX = 0f
+                var prevY = 0f
+                for (i in samples.indices) {
+                    val ratio = (selector(samples[i]).toFloat() / maxBps.toFloat()).coerceIn(0f, 1f)
+                    val curX = i * dx
+                    val curY = h - 6f - ratio * (h - 14f)
+                    if (i == 0) linePath.moveTo(curX, curY)
+                    else {
+                        val cx = (prevX + curX) * 0.5f
+                        linePath.cubicTo(cx, prevY, cx, curY, curX, curY)
                     }
+                    prevX = curX; prevY = curY
                 }
-                val fill = Path().apply {
-                    addPath(path)
-                    lineTo(pts.last().x, h)
-                    lineTo(0f, h)
-                    close()
+                if (fillAlpha > 0f) {
+                    fillPath.rewind()
+                    fillPath.addPath(linePath)
+                    fillPath.lineTo(prevX, h)
+                    fillPath.lineTo(0f, h)
+                    fillPath.close()
+                    drawPath(
+                        fillPath,
+                        brush = Brush.verticalGradient(listOf(color.copy(alpha = fillAlpha), Color.Transparent))
+                    )
                 }
-                drawPath(
-                    fill,
-                    brush = Brush.verticalGradient(listOf(color.copy(alpha = fillAlpha), Color.Transparent))
-                )
-                drawPath(path, color = color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(linePath, color = color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
             }
 
             drawBezier({ it.txBps }, palette.violet, 0f)
@@ -623,14 +652,11 @@ fun QuickCommandOverlay(
     val sensory = LocalSensory.current
     var query by remember { mutableStateOf("") }
 
-    androidx.activity.compose.BackHandler(enabled = visible) { onDismiss() }
-
     LaunchedEffect(visible) { if (!visible) query = "" }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.96f, animationSpec = tween(180)),
-        exit = fadeOut(tween(120))
+    if (visible) androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(
             modifier = Modifier
@@ -674,7 +700,7 @@ fun QuickCommandOverlay(
                         )
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, "Close", tint = palette.muted)
+                        Icon(Icons.Default.Close, if (isEn) "Close" else "Закрити", tint = palette.muted)
                     }
                 }
 
@@ -777,26 +803,42 @@ fun UndoSnackbarBanner(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalNetScopePalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reduced = LocalReducedMotion.current
     val progress = remember { Animatable(1f) }
+    val timeoutMs = remember(context) {
+        val am = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        am?.getRecommendedTimeoutMillis(
+            4000,
+            android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT or
+                android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS
+        )?.coerceIn(4000, 30_000) ?: 4000
+    }
 
     LaunchedEffect(message) {
         if (message != null) {
             progress.snapTo(1f)
-            progress.animateTo(0f, tween(4000, easing = LinearEasing))
+            if (reduced) {
+                delay(timeoutMs.toLong())
+                progress.snapTo(0f)
+            } else {
+                progress.animateTo(0f, tween(timeoutMs, easing = LinearEasing))
+            }
             onDismiss()
         }
     }
 
     AnimatedVisibility(
         visible = message != null,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = if (reduced) EnterTransition.None else fadeIn() + slideInVertically { it / 2 },
+        exit = if (reduced) ExitTransition.None else fadeOut() + slideOutVertically { it / 2 },
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }
                 .clip(RoundedCornerShape(12.dp))
                 .background(palette.navGlass)
                 .border(1.dp, palette.mint.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
@@ -812,22 +854,27 @@ fun UndoSnackbarBanner(
                     message.orEmpty(),
                     color = palette.onSurface,
                     fontSize = 12.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    undoLabel,
-                    color = palette.mintBright,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(palette.mintDeep)
-                        .clickable(onClick = onUndo)
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                )
+                        .clickable(role = Role.Button, onClick = onUndo)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        undoLabel,
+                        color = palette.mintBright,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
             Box(
                 Modifier
@@ -959,7 +1006,7 @@ fun SlimUnderlinedTabs(
             .onSizeChanged { rowWidthPx = it.width.coerceAtLeast(1).toFloat() }
     ) {
         Row(
-            Modifier.fillMaxWidth().height(36.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             labels.forEachIndexed { i, lbl ->
@@ -967,11 +1014,13 @@ fun SlimUnderlinedTabs(
                 Box(
                     Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .clickable {
+                        .heightIn(min = 48.dp)
+                        .semantics { selected = picked }
+                        .clickable(role = Role.Tab) {
                             sensory?.fire(SensoryEvent.CLOCK_TICK)
                             onSelect(i)
-                        },
+                        }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

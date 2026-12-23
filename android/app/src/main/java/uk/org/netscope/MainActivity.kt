@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        vm.refresh()
+        vm.refreshIfStale()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,7 +157,15 @@ class MainActivity : ComponentActivity() {
                 else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            CompositionLocalProvider(LocalSensory provides sensoryEngine, LocalReducedMotion provides settings.reduceMotion) {
+            val sysReducedMotion = remember {
+                runCatching {
+                    Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+                }.getOrDefault(false)
+            }
+            CompositionLocalProvider(
+                LocalSensory provides sensoryEngine,
+                LocalReducedMotion provides (settings.reduceMotion || sysReducedMotion)
+            ) {
                 NetScopeTheme(settings.theme) {
                     Surface(
                         color = MaterialTheme.colorScheme.background,
@@ -178,6 +186,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         unregisterReceiver(packageChanges)
+        sensoryEngine.release()
         super.onDestroy()
     }
 
@@ -220,7 +229,7 @@ class MainActivity : ComponentActivity() {
         val typing = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
         var sheetPkg by rememberSaveable { mutableStateOf<String?>(null) }
         var fullDetailPkg by rememberSaveable { mutableStateOf<String?>(null) }
-        val liveEvents = if (tab == 0 || tab == 1 || tab == 2 || sheetPkg != null || fullDetailPkg != null)
+        val liveEvents = if (tab == 0 || tab == 2 || sheetPkg != null || fullDetailPkg != null)
             Firewall.history.collectAsStateWithLifecycle(initialValue = emptyList()).value else emptyList()
         val events = remember(liveEvents, diskFlows, settings.diskHistoryEnabled) {
             if (!settings.diskHistoryEnabled || diskFlows.isEmpty()) liveEvents else
@@ -475,11 +484,13 @@ class MainActivity : ComponentActivity() {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .heightIn(min = 48.dp)
+                                    .clickable(role = Role.Button) {
                                         sheetPkg = null
                                         pendingLookupConfirm = d
                                     }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(d, color = palette.onSurface, fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -560,20 +571,36 @@ class MainActivity : ComponentActivity() {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            if (isEn) "Open" else "Відкрити",
-                            color = palette.mintBright,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { tab = 3; vm.testsTab.intValue = 3 }
-                        )
-                        Text(
-                            if (isEn) "Stop" else "Стоп",
-                            color = palette.warn,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { vm.stopMonitor() }
-                        )
+                        Box(
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) { tab = 3; vm.testsTab.intValue = 3 }
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (isEn) "Open" else "Відкрити",
+                                color = palette.mintBright,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) { vm.stopMonitor() }
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (isEn) "Stop" else "Стоп",
+                                color = palette.warn,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
 
@@ -721,7 +748,7 @@ class MainActivity : ComponentActivity() {
                                         if (analyzing && unreadAlerts > 0) AlertSummary(isEn) { showAlerts = true }
                                         if (!settings.lockdownActive) {
                                             Text(if (isEn) "Protection profiles" else "Профілі захисту",
-                                                Modifier.padding(top = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                                Modifier.padding(top = 4.dp).semantics { heading() }, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                                             QuickPresetsRow(
                                                 activePreset = settings.activePreset,
                                                 isEn = isEn,
@@ -825,20 +852,28 @@ class MainActivity : ComponentActivity() {
                                         item {
                                             GlassCard(radius = 16.dp, padding = 16.dp) {
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(if (isEn) "Recent events" else "Останні події", color = palette.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                                                    Text(
-                                                        if (isEn) "All →" else "Усі →",
-                                                        color = palette.mint,
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        modifier = Modifier.clickable {
-                                                            journalApp = null; direction = null; decision = 0; search = ""; journalSubTab = 0; tab = 2
-                                                        }
-                                                    )
+                                                    Text(if (isEn) "Recent events" else "Останні події", Modifier.semantics { heading() }, color = palette.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                                    Box(
+                                                        Modifier
+                                                            .heightIn(min = 48.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable(role = Role.Button) {
+                                                                journalApp = null; direction = null; decision = 0; search = ""; journalSubTab = 0; tab = 2
+                                                            }
+                                                            .padding(horizontal = 8.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            if (isEn) "All →" else "Усі →",
+                                                            color = palette.mint,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    }
                                                 }
                                                 for (ev in events.take(3)) {
                                                     Row(
-                                                        Modifier.fillMaxWidth().clickable { sheetPkg = ev.pkg }.padding(vertical = 4.dp),
+                                                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { sheetPkg = ev.pkg }.padding(vertical = 8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
@@ -1041,6 +1076,23 @@ class MainActivity : ComponentActivity() {
                                                         .fillMaxWidth()
                                                         .offset { IntOffset(dragOffset.roundToInt(), 0) }
                                                         .background(if (isPicked) palette.mintDeep else Color.Transparent)
+                                                        .semantics {
+                                                            if (!batchMode) {
+                                                                customActions = listOf(
+                                                                    CustomAccessibilityAction(if (isEn) "Block both networks" else "Заблокувати обидві мережі") {
+                                                                        confirmChange((if (isEn) "Block both networks for " else "Заблокувати обидві мережі для ") + app.name + "?") {
+                                                                            changeRules(listOf(app), 3, 0)
+                                                                        }
+                                                                        true
+                                                                    },
+                                                                    CustomAccessibilityAction(if (isEn) "Select multiple apps" else "Вибрати кілька програм") {
+                                                                        batchMode = true
+                                                                        batchSelected = setOf(app.pkg)
+                                                                        true
+                                                                    }
+                                                                )
+                                                            }
+                                                        }
                                                         .pointerInput(app.pkg, batchMode, mask) {
                                                             if (!batchMode) {
                                                                 detectHorizontalDragGestures(

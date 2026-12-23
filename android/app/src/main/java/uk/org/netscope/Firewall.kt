@@ -42,7 +42,8 @@ private data class InstalledRule(val rule: Rule, val installed: Long)
 private data class Plan(val link: Link, val current: Map<String, InstalledRule>,
     val groups: Map<Int, Set<String>>, val screenOff: Boolean = false,
     // Experimental: every app except NetScope and [bypass] goes through the VPN.
-    val wholeDevice: Boolean = false, val bypass: Set<String> = emptySet())
+    val wholeDevice: Boolean = false, val bypass: Set<String> = emptySet(),
+    val lockdown: Boolean = false)
 
 @Suppress("DEPRECATION")
 private fun Context.validatedRules(): Map<String, InstalledRule> {
@@ -88,12 +89,17 @@ class Firewall : VpnService() {
             if (!countryStarted.compareAndSet(false, true)) return
             countryLoader.launch {
                 try {
-                    log.attachCountries(app.assets.open("countries.bin").use(CountryIndex::load))
+                    log.attachCountries(CountryIndex.openMapped(app))
                 } catch (e: Exception) {
                     countryStarted.set(false)
                     android.util.Log.w("NetScope", "Country data unavailable", e)
                 }
             }
+        }
+
+        private fun releaseCountries() {
+            log.countries = null
+            countryStarted.set(false)
         }
 
         val history = flow {
@@ -279,9 +285,10 @@ class Firewall : VpnService() {
     }
 
     private fun startForegroundNotification(link: Link, blockedCount: Int, monitoredCount: Int, standby: Boolean, snoozeMinutes: Int = 0) {
+        val en = AppPrefs.get(this).settings.value.language == AppLanguage.EN
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel("firewall", "Фаєрвол", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel("firewall", if (en) "Firewall" else "Фаєрвол", NotificationManager.IMPORTANCE_LOW)
         )
         val stop = PendingIntent.getService(
             this, 1, Intent(this, Firewall::class.java).setAction(STOP),
@@ -302,15 +309,15 @@ class Firewall : VpnService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
-        val en = AppPrefs.get(this).settings.value.language == AppLanguage.EN
+        val linkName = link.displayName(en)
         val text = if (en) when {
             snoozeMinutes > 0 -> "Paused for $snoozeMinutes min"
-            standby -> "Standby • direct traffic"
-            else -> "Blocked: $blockedCount • Monitored: $monitoredCount"
+            standby -> "$linkName • Standby (direct traffic)"
+            else -> "$linkName • Blocked: $blockedCount • Monitored: $monitoredCount"
         } else when {
             snoozeMinutes > 0 -> "Пауза захисту на $snoozeMinutes хв (мережа вільна)"
-            standby -> "${link.label} • Очікування правил (мережа вільна)"
-            else -> "${link.label} • Заблоковано: $blockedCount • Моніторинг: $monitoredCount"
+            standby -> "$linkName • Очікування правил (мережа вільна)"
+            else -> "$linkName • Заблоковано: $blockedCount • Моніторинг: $monitoredCount"
         }
         if (foreground && noticeText == text) return
         noticeText = text
@@ -366,12 +373,13 @@ class Firewall : VpnService() {
                         ensureActive()
                         packageManager.getPackagesForUid(it)?.toSet().orEmpty()
                     }
-                    val whole = AppPrefs.get(applicationContext).settings.value.protectWholeDevice
+                    val settings = AppPrefs.get(applicationContext).settings.value
+                    val whole = settings.protectWholeDevice
                     // "Apps without filtering": lists never apply to them; in whole-device mode they also skip the VPN.
                     val bypass = Blocklists.choice.value.bypassApps.filterTo(mutableSetOf()) { pkg ->
                         runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
                     }
-                    Plan(link, rules, groups, screenOff = screenOffEnforced, wholeDevice = whole, bypass = bypass)
+                    Plan(link, rules, groups, screenOff = screenOffEnforced, wholeDevice = whole, bypass = bypass, lockdown = settings.lockdownActive)
                 }
                 if (ticket != revision || !isActive || (currentPlan == plan && tunnel != null)) return@launch
                 applyPlan(plan, ticket)
@@ -444,10 +452,9 @@ class Firewall : VpnService() {
                     // Everything except NetScope (its own sockets must bypass the tunnel) and the user's
                     // bypass list. Blocked apps are never bypassed.
                     builder.addDisallowedApplication(packageName)
-                    // LAN and multicast stay outside the tunnel (casting, printers, mDNS/SSDP discovery):
-                    // the userspace stack only forwards unicast to the internet. 10.0.0.0/8 is not excluded
-                    // because the tunnel's own addresses (10.88.0.x) live there.
-                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    // LAN and multicast stay outside the tunnel (casting, printers, mDNS/SSDP discovery)
+                    // unless Network Isolation (lockdown) is active, in which case even LAN is isolated.
+                    if (android.os.Build.VERSION.SDK_INT >= 33 && !plan.lockdown) {
                         for ((addr, len) in listOf("192.168.0.0" to 16, "172.16.0.0" to 12, "169.254.0.0" to 16,
                                 "224.0.0.0" to 4, "255.255.255.255" to 32, "fe80::" to 10, "ff00::" to 8)) {
                             runCatching { builder.excludeRoute(IpPrefix(java.net.InetAddress.getByName(addr), len)) }
@@ -495,16 +502,18 @@ class Firewall : VpnService() {
             reader = scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        val blockedEndpoints = java.util.Collections.newSetFromMap(
-                            java.util.concurrent.ConcurrentHashMap<Endpoint, Boolean>()
+                        val blockedEndpoints = java.util.Collections.synchronizedMap(
+                            object : LinkedHashMap<Endpoint, Boolean>(256, 0.75f, true) {
+                                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Endpoint, Boolean>?): Boolean = size > 2048
+                            }
                         )
                         val tun = TunWriter(fd.fileDescriptor)
                         val forwarder = DnsForwarder(cm, tun, dnsCache, this)
                         val whole = plan.wholeDevice
                         val bypass = plan.bypass
                         val uidNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
-                        val metadata = FlowMetadata(log, dnsCache) { blockedEp ->
-                            if (blockedEndpoints.size < 2048) blockedEndpoints.add(blockedEp)
+                        val metadata = FlowMetadata(log, dnsCache, bypassApps = bypass) { blockedEp ->
+                            blockedEndpoints[blockedEp] = true
                         }
                         launch(Dispatchers.Default) { metadata.consume() }
                         if (handle != 0L) launch {
@@ -583,25 +592,27 @@ class Firewall : VpnService() {
                                         continue
                                     }
                                 }
-                                if (allowed && !DomainRules.current().isEmpty) {
-                                    val domainRules = DomainRules.current()
+                                if (allowed && (ep in blockedEndpoints || !DomainRules.current().isEmpty || (pkg !in bypass && !Blocklists.matcher.isEmpty))) {
                                     if (ep in blockedEndpoints) {
                                         allowed = false
                                     } else {
+                                        val domainRules = DomainRules.current()
                                         val isDnsQuery = ep.protocol == 17 && ep.remote.port == 53
                                         val qDomain = if (isDnsQuery) dnsCache.extractQueryDomain(buffer, n) else null
                                         val knownDomain = qDomain ?: dnsCache.lookup(ep.remote.address, now)
                                         val knownCountry = if (domainRules.blockedCountries.isNotEmpty()) {
                                             log.countries?.country(ep.remote.address)
                                         } else null
-                                        if (domainRules.matches(pkg, knownDomain, knownCountry)) {
+                                        val ruleMatch = !domainRules.isEmpty && domainRules.matches(pkg, knownDomain, knownCountry)
+                                        val listHit = if (!ruleMatch && knownDomain != null && pkg !in bypass) Blocklists.matcher.match(knownDomain) else null
+                                        if (ruleMatch || listHit != null) {
                                             allowed = false
                                             if (qDomain != null) {
                                                 preDomain = qDomain
-                                                preSource = "DNS"
+                                                preSource = if (listHit != null) blockLabel(listHit) else "DNS"
                                             } else if (knownDomain != null) {
                                                 preDomain = knownDomain
-                                                preSource = "CACHE"
+                                                preSource = if (listHit != null) blockLabel(listHit) else "CACHE"
                                             }
                                         }
                                     }
@@ -615,9 +626,12 @@ class Firewall : VpnService() {
                                     droppedSignal.trySend(Unit)
                                 }
                                 metadata.offer(ep, entry, buffer, n, now)
-                                if (ep.protocol == 6 && soleOwner == null) {
+                                if (ep.protocol == 6) {
                                     val flags = if (buffer[0].toInt() and 0xf0 == 0x60) 53 else (buffer[0].toInt() and 15) * 4 + 13
-                                    if (n > flags && buffer[flags].toInt() and 0x05 != 0) owners.close(ep)
+                                    if (n > flags && buffer[flags].toInt() and 0x05 != 0) {
+                                        if (soleOwner == null) owners.close(ep)
+                                        blockedEndpoints.remove(ep)
+                                    }
                                 }
                             }
                         } finally {
@@ -698,6 +712,7 @@ class Firewall : VpnService() {
         watcher = false
         lastNetwork = null
         closeTunnel()
+        releaseCountries()
         count.set(0)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -737,6 +752,7 @@ class Firewall : VpnService() {
         if (watcher) cm.unregisterNetworkCallback(callback)
         scope.cancel()
         closeTunnel()
+        releaseCountries()
         log.disk = null
         if (state.value.active) state.value = Protection()
         super.onDestroy()

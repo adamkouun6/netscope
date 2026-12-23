@@ -2,10 +2,10 @@ package uk.org.netscope
 
 import android.content.Intent
 import android.net.ConnectivityManager
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,11 +14,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.DateFormat
 import java.util.Date
@@ -142,7 +146,7 @@ internal fun BlocklistsView(
                 else { Blocklists.updateChoice(context) { it.copy(allowDomains = it.allowDomains + d) }; input = "" }
             })
         }
-        for (d in choice.allowDomains.sorted()) RemovableRow(d) {
+        for (d in choice.allowDomains.sorted()) RemovableRow(d, isEn) {
             Blocklists.updateChoice(context) { it.copy(allowDomains = it.allowDomains - d) }
         }
     }
@@ -170,7 +174,7 @@ internal fun BlocklistsView(
             }
         }
         for (pkg in choice.bypassApps.sorted()) {
-            RemovableRow(snap.apps.firstOrNull { it.pkg == pkg }?.name ?: pkg) {
+            RemovableRow(snap.apps.firstOrNull { it.pkg == pkg }?.name ?: pkg, isEn) {
                 Blocklists.updateChoice(context) { it.copy(bypassApps = it.bypassApps - pkg) }
             }
         }
@@ -198,7 +202,7 @@ internal fun BlocklistsView(
           "Browsers with their own “Secure DNS” (DoH) bypass any DNS blocking. Data: HaGeZi DNS Blocklists, GPL-3.0."),
         color = palette.muted, fontSize = 11.sp,
         modifier = Modifier.clickable {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://netscope.org.uk/blocklists")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://netscope.org.uk/blocklists".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
     )
 }
@@ -206,21 +210,36 @@ internal fun BlocklistsView(
 @Composable
 private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     val palette = LocalNetScopePalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             subtitle?.let { Text(it, color = palette.muted, fontSize = 12.sp) }
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
 @Composable
-private fun RemovableRow(label: String, onRemove: () -> Unit) {
+private fun RemovableRow(label: String, isEn: Boolean, onRemove: () -> Unit) {
     val palette = LocalNetScopePalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+    val removeDesc = if (isEn) "Remove $label" else "Видалити $label"
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("×", color = palette.muted, fontSize = 18.sp, modifier = Modifier.clickable(onClick = onRemove).padding(horizontal = 12.dp))
+        Box(
+            Modifier
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = removeDesc }
+                .clickable(role = Role.Button, onClick = onRemove),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("×", color = palette.muted, fontSize = 18.sp)
+        }
     }
 }
 
@@ -248,7 +267,7 @@ internal fun LicensesView(isEn: Boolean) {
             HorizontalDivider(color = palette.panelBorder)
             Column(Modifier.fillMaxWidth().clickable {
                 if (item.asset != null) open = if (open == item.asset) null else item.asset
-                else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, item.url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }.padding(vertical = 8.dp)) {
                 Text(item.name, fontWeight = FontWeight.Medium)
                 Text(item.license, color = palette.muted, fontSize = 12.sp)

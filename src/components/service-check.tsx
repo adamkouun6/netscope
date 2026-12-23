@@ -118,7 +118,7 @@ export function ServiceCheck({data,version,onMap}:{onMap:(name:string)=>void;dat
      </div>
      {rows.length>0&&<details className="more-menu" key={selected}>
        <summary>{en?'OONI by country':'OONI за країнами'} · {rows.length} · {en?'since':'від'} {fresh?.since} UTC</summary>
-       <div className="probe-table"><table><thead><tr>{(en?['Country','OK','Anomalies','Test failures','Total']:['Країна','Успішні','Аномалії','Помилки тесту','Усього']).map(t=><th key={t}>{t}</th>)}</tr></thead>
+       <div className="probe-table"><table><caption className="sr-only">{en?'OONI by country':'OONI за країнами'}</caption><thead><tr>{(en?['Country','OK','Anomalies','Test failures','Total']:['Країна','Успішні','Аномалії','Помилки тесту','Усього']).map(t=><th key={t}>{t}</th>)}</tr></thead>
        <tbody>{rows.map(r=><tr key={r.cc}><td>{countries.of(r.cc)}</td><td>{r.ok}</td><td>{r.anomalies}</td><td>{r.failed}</td><td>{r.total}</td></tr>)}</tbody></table></div>
      </details>}
      <small>{en?'OONI measures website access, not app transactions. Missing measurements and test errors do not prove an outage.':'OONI перевіряє доступ до вебсайту. Відсутність вимірів чи помилки тесту не доводять збою. Роботу застосунку й платежів ці тести не перевіряють.'}</small>

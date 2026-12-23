@@ -7,6 +7,8 @@ html:not([data-theme=black]){
  --elevation:0 1px 2px #0000000a;--control-shadow:none
 }
 html:not([data-theme=black]) .brand-icon{color:var(--accent);background:var(--accent-deep)}
+/* Accent on the tinted pressed state over --inset is 4.47:1; the darker action green keeps it above 4.5:1. */
+html:not([data-theme=black]) .segment button[aria-pressed="true"]{color:var(--action-hover)}
 html:not([data-theme=black]) #ns-home{
  --bg:var(--background);--panel:#fff;--surface:#f4f4f5;--line:#17171714;--ink:var(--text);--dim:var(--muted);
  --blue:var(--accent);--mint:var(--accent);--sky:#f7f7f8;--halo:transparent;--brand:var(--action)

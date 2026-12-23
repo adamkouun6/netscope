@@ -11,7 +11,7 @@ process.env.INTEL_DIR = intel;
 process.env.ANALYTICS_DIR = analytics;
 writeFileSync(join(intel, 'bgp-asns.csv'), 'asn,name,class\nAS15169,Google LLC,Content\nAS666,"<script>alert(1)</script>",Eyeball\nAS2601,Pitline,Eyeball\n');
 writeFileSync(join(intel, 'bgp-tag-cdn.csv'), 'AS15169,Google LLC\n');
-writeFileSync(join(analytics, 'asn.json'), JSON.stringify([['AS2601', 'RADIOLINK-AS Pitline Ltd', 'Так'], ['AS3326', 'Datagroup', 'Ні']]));
+writeFileSync(join(analytics, 'asn.json'), JSON.stringify([['AS2601', 'RADIOLINK-AS Pitline Ltd', 'Так'], ['AS3326', 'Datagroup', 'Ні'], ['AS3255', 'UARNET-AS LLC EKSINTECH', 'Так']]));
 
 function get(url: string) {
   let status = 0, headers: Record<string, string> = {}, body = '';
@@ -28,7 +28,19 @@ test('Ukrainian ASN visible in BGP is indexable, with RIPE organisation and attr
   assert.match(r.body, /RADIOLINK-AS Pitline Ltd/);
   assert.match(r.body, /href="https:\/\/bgp\.tools\/"/);
   assert.match(r.body, /<link rel="canonical" href="https:\/\/netscope\.org\.uk\/asn\/2601">/);
-  assert.doesNotMatch(r.body, /<script/i);
+  // Only the JSON-LD data block: no executable script, so the static CSP still holds.
+  assert.doesNotMatch(r.body.replace(/<script type="application\/ld\+json">.*?<\/script>/s, ''), /<script/i);
+  const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(r.body)![1]);
+  assert.equal(ld['@type'], 'BreadcrumbList');
+  assert.deepEqual(ld.itemListElement.map((i: {item: string}) => i.item),
+    ['https://netscope.org.uk/', 'https://netscope.org.uk/stats/asn', 'https://netscope.org.uk/asn/2601']);
+});
+
+test('a visible Ukrainian ASN with no network type or tags is noindex and left out of the sitemap', () => {
+  const r = get('/asn/3255');
+  assert.equal(r.status, 200);
+  assert.match(r.body, /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch(asnSitemap(), /3255/);
 });
 
 test('foreign or hidden ASNs render with noindex; English path works', () => {
@@ -62,7 +74,7 @@ test('unknown, malformed and out-of-range ASNs fall through to the app 404', () 
 test('ASN sitemap lists only Ukrainian ASNs visible in BGP, in both languages', () => {
   const xml = asnSitemap();
   assert.match(xml, /<loc>https:\/\/netscope\.org\.uk\/asn\/2601<\/loc>/);
-  assert.match(xml, /<loc>https:\/\/netscope\.org\.uk\/en\/asn\/2601<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/netscope\.org\.uk\/en\/asn\/2601<\/loc><lastmod>\d{4}-\d\d-\d\d<\/lastmod>/);
   assert.doesNotMatch(xml, /3326|15169/);
   assert.equal(get('/sitemap-asn.xml').headers['Content-Type'], 'application/xml; charset=utf-8');
 });

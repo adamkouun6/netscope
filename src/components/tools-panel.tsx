@@ -15,7 +15,7 @@ import {
 import { api, displayDate, post, userMessage } from '@/lib/client';
 import { Busy, Card, IconBox, Notice } from './ui';
 
-import {modes,type ToolMode} from './topics';
+import {modes,toolAvailable,type ToolMode} from './topics';
 type Options = { node: string; commonPorts: { port: number; service: string }[]; stun: string | null; dnsProbe: boolean };
 
 function useOptions() {
@@ -40,18 +40,18 @@ export default function ToolsPanel({ diagnostics, internetdb = false, mode, onMo
     <div className="hero">
       <div>
         <h1>{tr(modes.find(item=>item.id===mode)!.label)}</h1>
-        <p>{tr("Активні перевірки доступні лише для погоджених цілей.")}</p>
+        {diagnostics&&<p>{tr("Активні перевірки доступні лише для погоджених цілей.")}</p>}
       </div>
     </div>
     <div className="segment" aria-label={tr("Тип інструмента")}>
-      {modes.map(({ id, label, icon: Icon }) => (
+      {modes.filter(item=>item.id===mode||toolAvailable(item.id,{diagnostics,internetdb})).map(({ id, label, icon: Icon }) => (
         <button key={id} aria-pressed={mode === id} onClick={() => onMode(id)}>
           <Icon size={16} /> {tr(label)}
         </button>
       ))}
     </div>
     {internetdb&&mode==='ports'&&<Exposure />}
-    {!diagnostics&&(mode==='ports'||mode==='ping')&&<Notice>{tr('На цьому сервері активні перевірки не налаштовані.')}</Notice>}
+    {!toolAvailable(mode,{diagnostics,internetdb})&&<Notice>{tr('На цьому сервері активні перевірки не налаштовані.')}</Notice>}
     {diagnostics&&mode === 'ports' && <PortScanner publicAddress={publicAddress} />}
     {diagnostics&&mode === 'ping' && <PingAndTrace />}
     {mode === 'dns' && <DnsAndPropagation />}

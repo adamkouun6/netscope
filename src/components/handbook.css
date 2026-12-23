@@ -1,6 +1,9 @@
 .reader{max-width:900px;margin:auto;padding:0 clamp(16px,4vw,36px) 36px;line-height:1.65;overflow-wrap:anywhere}
 .reader header,.reader footer,.reader-links{display:flex;align-items:center;gap:16px;justify-content:space-between;padding:16px 0;font-size:.93rem;font-weight:500}
 .reader header{border-bottom:1px solid var(--border);margin-bottom:clamp(28px,5vw,56px)}
+/* WCAG 2.5.8: 24px minimum target height for the text links */
+.reader header>a:not(.brand,.button),.reader footer>a{display:inline-flex;align-items:center;min-height:24px}
+.reader-links a{min-height:24px}
 .reader header>a:nth-child(2){margin-left:auto;text-align:right}
 .reader h1{font-size:clamp(2rem,5vw,3.25rem);line-height:1.13;letter-spacing:-.02em}
 .reader .intro{font-size:clamp(1rem,2.2vw,1.2rem);color:var(--muted);margin:16px 0 24px;max-width:68ch}

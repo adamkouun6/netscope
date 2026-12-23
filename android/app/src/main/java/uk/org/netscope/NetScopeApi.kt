@@ -441,6 +441,37 @@ object NetScopeApi {
         }
     }
 
+    /** Rejects non-HTTPS, private/loopback IP literals, credentials in URLs, and optionally restricts host suffix. */
+    internal fun isSafeEndpointUrl(raw: String?, allowedHost: String? = null): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true) || !uri.userInfo.isNullOrEmpty()) return false
+        val host = uri.host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.') ?: return false
+        if (host.isEmpty() || host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false
+        val cleanHost = host.removePrefix("[").removeSuffix("]")
+        val isIpLiteral = cleanHost.all { it in '0'..'9' || it == '.' } || ':' in cleanHost
+        if (isIpLiteral) {
+            val addr = runCatching { InetAddress.getByName(cleanHost) }.getOrNull() ?: return false
+            if (addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+                addr.isSiteLocalAddress || addr.isMulticastAddress) return false
+            val bytes = addr.address
+            if (bytes.size == 4) {
+                val b0 = bytes[0].toInt() and 0xFF
+                val b1 = bytes[1].toInt() and 0xFF
+                // Block 0.0.0.0/8, 100.64.0.0/10 (CGNAT), 127.0.0.0/8, 169.254.0.0/16, 10/8, 172.16/12, 192.168/16
+                if (b0 == 0 || b0 == 10 || b0 == 127 || (b0 == 100 && b1 in 64..127) ||
+                    (b0 == 169 && b1 == 254) || (b0 == 172 && b1 in 16..31) || (b0 == 192 && b1 == 168)) return false
+            } else if (bytes.size == 16 && (bytes[0].toInt() and 0xFE) == 0xFC) return false // IPv6 ULA fc00::/7
+        }
+        if (allowedHost != null) {
+            val expected = allowedHost.lowercase(java.util.Locale.ROOT).trimEnd('.')
+            if (host != expected && !host.endsWith(".$expected")) return false
+        }
+        return true
+    }
+
+    private fun hostOf(url: String): String? = runCatching { java.net.URI(url).host?.lowercase(java.util.Locale.ROOT) }.getOrNull()
+
     suspend fun fetchSpeedNodes(baseUrl: String): List<SpeedNode> = withContext(Dispatchers.IO) {
         runCatching {
             val root = httpGetJson("$baseUrl/api/speed-config")
@@ -452,7 +483,7 @@ object NetScopeApi {
                 val echo = ep.optString("echo")
                 val down = ep.optString("down")
                 val up = ep.optString("up")
-                if (echo.startsWith("https://") && down.startsWith("https://") && up.startsWith("https://")) {
+                if (isSafeEndpointUrl(echo) && isSafeEndpointUrl(down) && isSafeEndpointUrl(up)) {
                     parsed.add(
                         SpeedNode(
                             id = obj.optString("id"),
@@ -664,10 +695,11 @@ object NetScopeApi {
         }
     }
 
-    suspend fun probeFamily(url: String?, family: Int): String? = withContext(Dispatchers.IO) {
-        if (url.isNullOrBlank()) return@withContext null
+    suspend fun probeFamily(url: String?, family: Int, baseUrl: String = UserSettings.DEFAULT_API_BASE): String? = withContext(Dispatchers.IO) {
+        val allowed = hostOf(baseUrl) ?: "netscope.org.uk"
+        if (!isSafeEndpointUrl(url, allowedHost = allowed)) return@withContext null
         runCatching {
-            val root = httpGetJson(url)
+            val root = httpGetJson(url!!)
             if (root.optInt("family") == family) root.optString("ip").takeIf { it.isNotBlank() && it != "null" } else null
         }.getOrNull()
     }

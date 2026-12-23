@@ -222,9 +222,30 @@ object DnsPacket {
         return d
     }
 
-    /** Valid answer to the query [q]: same id, QR set. */
-    fun isAnswerTo(resp: ByteArray, len: Int, q: Query): Boolean =
-        len >= 12 && u16(resp, 0) == q.id && (u8(resp, 2) and 0x80) != 0
+    /** Valid answer to the query [q]: same id, QR set, and matching Question (QNAME + QTYPE) when present. */
+    fun isAnswerTo(resp: ByteArray, len: Int, q: Query): Boolean {
+        if (len < 12 || u16(resp, 0) != q.id || (u8(resp, 2) and 0x80) == 0) return false
+        val qd = u16(resp, 4)
+        val an = u16(resp, 6)
+        val rcode = u8(resp, 3) and 0x0F
+        // Some upstreams omit the question on FORMERR/REFUSED/SERVFAIL (zero answers); never cacheable.
+        if (qd == 0) return rcode != 0 && an == 0
+        if (qd != 1) return false
+        val sb = StringBuilder()
+        var i = 12
+        while (true) {
+            if (i >= len) return false
+            val l = u8(resp, i)
+            if (l == 0) { i++; break }
+            if (l > 63 || i + 1 + l > len) return false
+            if (sb.isNotEmpty()) sb.append('.')
+            for (k in 1..l) sb.append(Character.toLowerCase(u8(resp, i + k).toChar()))
+            i += 1 + l
+            if (sb.length > 253) return false
+        }
+        if (i + 4 > len) return false
+        return sb.toString() == q.name && u16(resp, i) == q.qtype
+    }
 
     /** TC bit of a DNS message. */
     fun isTruncated(resp: ByteArray): Boolean = resp.size >= 12 && (u8(resp, 2) and 0x02) != 0

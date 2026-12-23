@@ -1,8 +1,13 @@
 package uk.org.netscope
 
 import java.io.DataInputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.net.InetAddress
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.Locale
 import java.util.zip.GZIPInputStream
 import javax.crypto.Cipher
@@ -10,7 +15,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-class CountryIndex private constructor(private val table: ByteArray) {
+class CountryIndex private constructor(private val table: ByteBuffer, private val tableSize: Int) {
     companion object {
         private const val WIDTH = 18
         fun load(stream: InputStream): CountryIndex = DataInputStream(GZIPInputStream(stream)).use {
@@ -19,7 +24,49 @@ class CountryIndex private constructor(private val table: ByteArray) {
             val data = ByteArray(size)
             it.readFully(data)
             require(it.read() == -1)
-            CountryIndex(data)
+            CountryIndex(ByteBuffer.wrap(data).asReadOnlyBuffer(), size)
+        }
+
+        /**
+         * Extracts the gzipped countries asset once into noBackupFilesDir and memory-maps it read-only,
+         * avoiding a permanent ~17.8 MiB ByteArray on the JVM heap. Falls back to [load] on any I/O error.
+         */
+        fun openMapped(context: android.content.Context): CountryIndex {
+            val app = context.applicationContext
+            return runCatching {
+                val dir = app.noBackupFilesDir
+                val target = File(dir, "countries-${BuildConfig.VERSION_CODE}.raw")
+                if (!target.isFile || target.length() < WIDTH || target.length() % WIDTH != 0L) {
+                    val tmp = File(dir, "countries-${BuildConfig.VERSION_CODE}.tmp")
+                    DataInputStream(GZIPInputStream(app.assets.open("countries.bin"))).use { input ->
+                        val size = input.readInt()
+                        require(size in WIDTH..(64 * 1024 * 1024) && size % WIDTH == 0)
+                        FileOutputStream(tmp).use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            var written = 0
+                            while (written < size) {
+                                val r = input.read(buf, 0, minOf(buf.size, size - written))
+                                require(r > 0) { "truncated countries.bin" }
+                                out.write(buf, 0, r)
+                                written += r
+                            }
+                            require(input.read() == -1) { "trailing data in countries.bin" }
+                        }
+                    }
+                    dir.listFiles()?.forEach { f ->
+                        if (f.name.startsWith("countries-") && f.name != tmp.name && f.name != target.name) f.delete()
+                    }
+                    check(tmp.renameTo(target)) { "rename countries raw failed" }
+                }
+                val size = target.length().toInt()
+                require(size in WIDTH..(64 * 1024 * 1024) && size % WIDTH == 0)
+                val mapped = RandomAccessFile(target, "r").use { raf ->
+                    raf.channel.map(FileChannel.MapMode.READ_ONLY, 0L, size.toLong())
+                }
+                CountryIndex(mapped, size)
+            }.getOrElse {
+                app.assets.open("countries.bin").use(::load)
+            }
         }
     }
 
@@ -30,19 +77,24 @@ class CountryIndex private constructor(private val table: ByteArray) {
         val pad = 16 - bytes.size
         if (pad == 0 && bytes[0].toInt() and 0xfe == 0xfc) return null
         var low = 0
-        var high = table.size / WIDTH
+        var high = tableSize / WIDTH
         while (low < high) {
             val mid = (low + high) ushr 1
             var diff = 0
+            val base = mid * WIDTH
             for (i in 0 until 16) {
                 val part = if (i < pad) 0 else bytes[i - pad].toInt() and 255
-                diff = part - (table[mid * WIDTH + i].toInt() and 255)
+                diff = part - (table.get(base + i).toInt() and 255)
                 if (diff != 0) break
             }
             if (diff < 0) high = mid else low = mid + 1
         }
         if (low == 0) return null
-        return String(table, low * WIDTH - 2, 2, Charsets.US_ASCII).takeUnless { it == "--" || it == "ZZ" }
+        val off = low * WIDTH - 2
+        val c0 = (table.get(off).toInt() and 0xFF).toChar()
+        val c1 = (table.get(off + 1).toInt() and 0xFF).toChar()
+        if ((c0 == '-' && c1 == '-') || (c0 == 'Z' && c1 == 'Z')) return null
+        return String(charArrayOf(c0, c1))
     }
 }
 
@@ -382,8 +434,7 @@ internal fun extractQuicCryptoFrames(buf: ByteArray, start: Int, limit: Int): Li
     if (sampleOffset + 16 > pktEnd) return null
     val sample = buf.copyOfRange(sampleOffset, sampleOffset + 16)
     // RFC 9001 §5.4.3 specifies a single AES block for the QUIC header mask.
-    @Suppress("GetInstance")
-    val hpCipher = Cipher.getInstance("AES/ECB/NoPadding")
+    val hpCipher = quicHpCipher.get()!!
     hpCipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(hpKey, "AES"))
     val mask = hpCipher.doFinal(sample)
 
@@ -407,7 +458,7 @@ internal fun extractQuicCryptoFrames(buf: ByteArray, start: Int, limit: Int): Li
     }
 
     val ciphertext = buf.copyOfRange(pnOffset + pnLen, pktEnd)
-    val gcm = Cipher.getInstance("AES/GCM/NoPadding")
+    val gcm = quicGcmCipher.get()!!
     gcm.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
     gcm.updateAAD(aad)
     val plaintext = gcm.doFinal(ciphertext)
@@ -471,8 +522,14 @@ private fun readQuicVarInt(buf: ByteArray, pos: Int, limit: Int): Pair<Long, Int
     return v to (pos + len)
 }
 
+// Thread-local JCA primitives eliminate 7 provider lookups per QUIC Initial packet on the consumer thread.
+@Suppress("GetInstance")
+private val quicHpCipher = ThreadLocal.withInitial { Cipher.getInstance("AES/ECB/NoPadding") }
+private val quicGcmCipher = ThreadLocal.withInitial { Cipher.getInstance("AES/GCM/NoPadding") }
+private val quicHmac = ThreadLocal.withInitial { Mac.getInstance("HmacSHA256") }
+
 private fun hkdfExtract(salt: ByteArray, ikm: ByteArray): ByteArray {
-    val mac = Mac.getInstance("HmacSHA256")
+    val mac = quicHmac.get()!!
     mac.init(SecretKeySpec(salt, "HmacSHA256"))
     return mac.doFinal(ikm)
 }
@@ -486,7 +543,7 @@ private fun hkdfExpandLabel(secret: ByteArray, label: String, length: Int): Byte
     System.arraycopy(fullLabel, 0, info, 3, fullLabel.size)
     info[3 + fullLabel.size] = 0
     info[4 + fullLabel.size] = 1
-    val mac = Mac.getInstance("HmacSHA256")
+    val mac = quicHmac.get()!!
     mac.init(SecretKeySpec(secret, "HmacSHA256"))
     return mac.doFinal(info).copyOf(length)
 }

@@ -67,7 +67,7 @@ class FirewallTileService : TileService() {
             tile.subtitle = when {
                 status.snoozeUntilMs > 0 -> if (en) "Paused" else "Пауза"
                 status.active && status.standby -> if (en) "Standby" else "Очікування"
-                status.active -> "${status.link.label} • ${status.blocked.size}/${status.monitored.size}"
+                status.active -> "${status.link.displayName(en)} • ${status.blocked.size}/${status.monitored.size}"
                 else -> if (en) "Off" else "Вимкнено"
             }
         }

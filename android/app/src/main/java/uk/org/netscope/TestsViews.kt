@@ -219,8 +219,8 @@ fun TestsTabContent(
             val res = NetScopeApi.fetchIdentity(apiBaseUrl)
             res.onSuccess { info ->
                 identity = info
-                val d4 = async { NetScopeApi.probeFamily(info.v4Probe, 4) }
-                val d6 = async { NetScopeApi.probeFamily(info.v6Probe, 6) }
+                val d4 = async { NetScopeApi.probeFamily(info.v4Probe, 4, apiBaseUrl) }
+                val d6 = async { NetScopeApi.probeFamily(info.v6Probe, 6, apiBaseUrl) }
                 v4Addr = d4.await() ?: if (info.family == 4) info.ip else null
                 v6Addr = d6.await() ?: if (info.family == 6) info.ip else null
             }.onFailure { idError = it.message ?: "Server unavailable" }
@@ -296,7 +296,7 @@ fun TestsTabContent(
                     }
                 }
                 val network = context.getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork
-                val result = SpeedEngine.runSpeedTest(context, node, mode, cap) { speedProgress = it }
+                val result = SpeedEngine.runSpeedTest(context, node, mode, cap, isEn) { speedProgress = it }
                 onSpeedMeasured(network, result)
                 lastSpeed = result
                 SpeedEngine.saveHistory(context, result)

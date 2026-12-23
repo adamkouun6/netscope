@@ -14,6 +14,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,7 +125,15 @@ fun CountryDestinationsMap(
                 )
                 .background(palette.pillBg)
         ) {
-            Canvas(Modifier.fillMaxSize().padding(12.dp)) {
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .padding(12.dp)
+                    .semantics {
+                        val summary = countries.take(4).joinToString(", ") { "${countryName(it.key, isEn)} (${it.count})" }
+                        contentDescription = if (isEn) "Destinations map: $summary" else "Карта напрямків: $summary"
+                    }
+            ) {
                 val w = size.width
                 val h = size.height
                 // Subtle graticule lines
@@ -172,16 +184,22 @@ fun CountryDestinationsMap(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             countries.take(4).forEach { c ->
                 val active = picked == c.key
+                val fullName = countryName(c.key, isEn)
                 Box(
                     Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (active) palette.mintDeep else palette.pillBg)
-                        .clickable {
+                        .semantics {
+                            selected = active
+                            contentDescription = if (isEn) "$fullName, ${c.count} flows" else "$fullName, ${c.count} потоків"
+                        }
+                        .clickable(role = Role.Button) {
                             picked = c.key
                             onSelectCountry(c.key)
                         }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -199,7 +217,7 @@ fun CountryDestinationsMap(
         Text(
             if (isEn) "Tap a country pill to filter Journal • Approximate IP geo (CDN nodes may differ)"
             else "Натисніть країну, щоб відкрити її потоки в Журналі • Приблизна географія IP (вузли CDN)",
-            color = palette.muted.copy(alpha = 0.75f),
+            color = palette.muted,
             fontSize = 11.sp
         )
     }

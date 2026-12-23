@@ -33,6 +33,8 @@
 @keyframes traceIn{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 .board-help,.dns-check,.board-axis{font-size:13px;color:var(--muted);margin:12px 0}
 .service-check summary{cursor:pointer}
+/* WCAG 2.5.8: 24px minimum target height (was 20px) */
+.service-check summary,.board-help summary{box-sizing:border-box;min-height:24px;padding-block:2px}
 #outage-detail,#service-map-heading,.map-tabs{scroll-margin-top:95px}
 .tile-summary{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--border)}
 .tile-summary .tele-row{justify-content:space-between}

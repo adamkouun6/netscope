@@ -44,7 +44,8 @@ private fun Context.readLink(): LinkInfo {
             if (w.rssi in -120..-1) radio[Metric.WIFI] = w.rssi.toDouble()
             if (w.txLinkSpeedMbps > 0) radio[Metric.TX] = w.txLinkSpeedMbps.toDouble()
             if (w.rxLinkSpeedMbps > 0) radio[Metric.RX] = w.rxLinkSpeedMbps.toDouble()
-            tags["ssid"] = w.ssid?.takeUnless { it == WifiManager.UNKNOWN_SSID }?.trim('"')
+            val unknownSsid = if (Build.VERSION.SDK_INT >= 30) WifiManager.UNKNOWN_SSID else "<unknown ssid>"
+            tags["ssid"] = w.ssid?.takeUnless { it == unknownSsid }?.trim('"')
             tags["bssid"] = w.bssid?.takeUnless { it == "02:00:00:00:00:00" }?.let { it.take(2)+"****"+it.takeLast(2) }
             val f = w.frequency
             tags["channel"] = when {
@@ -56,7 +57,11 @@ private fun Context.readLink(): LinkInfo {
             }.takeIf { it > 0 }?.toString()
             tags["band"] = when (f) { in 2400..2500 -> "2.4"; in 4900..5924 -> "5"; in 5925..7125 -> "6"; else -> null }
             tags["phy"] = if (Build.VERSION.SDK_INT >= 30) when (w.wifiStandard) {
-                4 -> "802.11n"; 5 -> "802.11ac"; 6 -> "802.11ax"; 8 -> "802.11be"; else -> null
+                ScanResult.WIFI_STANDARD_11N -> "802.11n"
+                ScanResult.WIFI_STANDARD_11AC -> "802.11ac"
+                ScanResult.WIFI_STANDARD_11AX -> "802.11ax"
+                ScanResult.WIFI_STANDARD_11BE -> "802.11be"
+                else -> null
             } else null
         }
     } else if (kind == NetworkCapabilities.TRANSPORT_CELLULAR) {

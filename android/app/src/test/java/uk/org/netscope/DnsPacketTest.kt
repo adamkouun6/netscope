@@ -121,10 +121,20 @@ class DnsPacketTest {
     @Test fun answersAreMatchedToTheirQueryAndTruncationIsSignalled() {
         val p = ipv4Udp(dnsQuery("a.example.com"))
         val q = DnsPacket.parseQuery(p, p.size)!!
-        val good = byteArrayOf(0x12, 0x34, 0x81.toByte(), 0x80.toByte(), 0, 1, 0, 0, 0, 0, 0, 0)
+        val good = dnsQuery("A.Example.COM").also { it[2] = 0x81.toByte(); it[3] = 0x80.toByte() }
         assertTrue(DnsPacket.isAnswerTo(good, good.size, q))
+        // Mismatched TxID, query bit, QNAME, or QTYPE must be rejected.
         assertFalse(DnsPacket.isAnswerTo(good.copyOf().also { it[1] = 0 }, good.size, q))
         assertFalse(DnsPacket.isAnswerTo(good.copyOf().also { it[2] = 0x01 }, good.size, q))
+        val wrongName = dnsQuery("evil.example.com").also { it[2] = 0x81.toByte(); it[3] = 0x80.toByte() }
+        assertFalse(DnsPacket.isAnswerTo(wrongName, wrongName.size, q))
+        val wrongType = dnsQuery("a.example.com", qtype = 28).also { it[2] = 0x81.toByte(); it[3] = 0x80.toByte() }
+        assertFalse(DnsPacket.isAnswerTo(wrongType, wrongType.size, q))
+        // Error response without question (e.g. FORMERR, ANCOUNT=0) is allowed, but uncacheable answers with QDCOUNT=0 are rejected.
+        val formerr = byteArrayOf(0x12, 0x34, 0x81.toByte(), 0x81.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)
+        assertTrue(DnsPacket.isAnswerTo(formerr, formerr.size, q))
+        val spoofedNoQuestion = byteArrayOf(0x12, 0x34, 0x81.toByte(), 0x80.toByte(), 0, 0, 0, 1, 0, 0, 0, 0)
+        assertFalse(DnsPacket.isAnswerTo(spoofedNoQuestion, spoofedNoQuestion.size, q))
         val tc = DnsPacket.truncated(p, q)
         assertTrue(DnsPacket.isTruncated(tc.copyOfRange(28, tc.size)))
         assertFalse(DnsPacket.isTruncated(good))

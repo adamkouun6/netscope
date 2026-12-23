@@ -11,6 +11,8 @@ export default function NotFound(){
   const title=en?'Page not found':'Сторінку не знайдено';
   useEffect(restoreLanguage,[]);
   useEffect(()=>syncTitle(title+' · NetScope'),[title]);
+  // The root not-found renders outside the (uk) and en layouts, so its <html> has no lang of its own.
+  useEffect(()=>{document.documentElement.lang=en?'en':'uk'},[en]);
   return <>
     <title>{title+' · NetScope'}</title>
     <header className="site-header"><div className="header-inner">

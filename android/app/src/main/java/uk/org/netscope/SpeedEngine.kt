@@ -235,6 +235,7 @@ object SpeedEngine {
         val ramp = SpeedV3.Ramp(mode.durationSec, mode.streams)
         val points = mutableListOf(ThroughputPoint(0.0, 0L))
         val loaded = mutableListOf<Double>()
+        val loadedLock = Any()
         val attempts = AtomicInteger()
         val failed = AtomicInteger()
 
@@ -373,7 +374,7 @@ object SpeedEngine {
                 val sample = probeOnce(node.echoUrl, head, 1800)
                 if (!isActive) break
                 attempts.incrementAndGet()
-                if (sample != null) synchronized(loaded) { loaded += sample } else failed.incrementAndGet()
+                if (sample != null) synchronized(loadedLock) { loaded += sample } else failed.incrementAndGet()
                 delay(135)
             }
         }
@@ -394,7 +395,7 @@ object SpeedEngine {
         check(total >= 1024) { if (down) "Download failed" else "Upload failed" }
         val mean = 8.0 * total / duration / 1000.0
         val estimate = if (down) synchronized(points) { points += ThroughputPoint(duration, total); SpeedV3.estimate(points) } else null
-        val loadedList = synchronized(loaded) { loaded.toList() }
+        val loadedList = synchronized(loadedLock) { loaded.toList() }
         PhaseResult(
             mbps = estimate?.trimmed ?: mean,
             loaded = if (loadedList.size >= 3) SpeedV3.median(loadedList) else null,
@@ -407,6 +408,7 @@ object SpeedEngine {
         node: SpeedNode,
         mode: SpeedTestMode,
         capMiB: Int = mode.capMiB,
+        isEn: Boolean = AppPrefs.get(context).settings.value.language == AppLanguage.EN,
         onProgress: (SpeedProgress) -> Unit
     ): SpeedMeasurement = withContext(Dispatchers.IO) {
         val radio = RadioDiagnostics.capture(context)
@@ -414,28 +416,31 @@ object SpeedEngine {
         // As on the website: each direction may use half of the data budget.
         val hardLimit = capMiB.coerceIn(1, mode.capMiB) * MIB / 2
         val head = node.id == "kyiv"
+        val pingLabel = if (isEn) "Latency (Ping)" else "Затримка (Ping)"
+        val downLabel = if (isEn) "Download" else "Завантаження"
+        val upLabel = if (isEn) "Upload" else "Вивантаження"
 
         // Idle latency. The parallel warmup opens the connections the first phase reuses.
-        onProgress(SpeedProgress("Затримка (Ping)", progress = 0.02f))
+        onProgress(SpeedProgress(pingLabel, progress = 0.02f))
         List(minOf(2, mode.streams)) { async { probeOnce(node.echoUrl, head, 1800) } }.awaitAll()
         val pings = mutableListOf<Double?>()
         for (i in 0 until mode.probes) {
             ensureActive()
             pings += probeOnce(node.echoUrl, head, 1800)
             if (i == 2 && pings.all { it == null }) error("Node does not respond")
-            onProgress(SpeedProgress("Затримка (Ping)", progress = 0.02f + 0.1f * (i + 1) / mode.probes))
+            onProgress(SpeedProgress(pingLabel, progress = 0.02f + 0.1f * (i + 1) / mode.probes))
         }
         val latency = SpeedV3.latency(pings)
 
         val dl = phase(node, mode, true, hardLimit, head, totalBytes) { mbps, f ->
-            onProgress(SpeedProgress("Завантаження", mbps, latency.idle, latency.jitter, 0.12f + 0.43f * f, totalBytes.get()))
+            onProgress(SpeedProgress(downLabel, mbps, latency.idle, latency.jitter, 0.12f + 0.43f * f, totalBytes.get()))
         }
         delay(500)
         val ul = phase(node, mode, false, hardLimit, head, totalBytes) { mbps, f ->
-            onProgress(SpeedProgress("Вивантаження", mbps, latency.idle, latency.jitter, 0.57f + 0.41f * f, totalBytes.get()))
+            onProgress(SpeedProgress(upLabel, mbps, latency.idle, latency.jitter, 0.57f + 0.41f * f, totalBytes.get()))
         }
 
-        val verdict = RadioDiagnostics.verdict(radio, dl.mbps)
+        val verdict = RadioDiagnostics.verdict(radio, dl.mbps, isEn)
         SpeedMeasurement(
             timestamp = System.currentTimeMillis(),
             nodeId = node.id,
@@ -601,15 +606,20 @@ object SpeedEngine {
         ranked + byPing.filter { b -> ranked.none { it.node.id == b.node.id } }
     }
 
+    private fun sanitizeCsvCell(raw: String): String {
+        val clean = raw.replace(',', ' ').replace('\r', ' ').replace('\n', ' ').replace('"', ' ').trim()
+        return if (clean.isNotEmpty() && clean[0] in charArrayOf('=', '+', '-', '@', '\t')) "'$clean" else clean
+    }
+
     fun exportChronoCsv(nodeId: String, points: List<ChronoPoint>): String {
         val sb = StringBuilder()
+        val safeNode = sanitizeCsvCell(nodeId)
+        val fmt = java.time.format.DateTimeFormatter.ISO_INSTANT
         sb.appendLine("utc,server,http_ms,status,download_mbps,upload_mbps")
         for (p in points) {
-            val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
-                timeZone = java.util.TimeZone.getTimeZone("UTC")
-            }.format(java.util.Date(p.atMs))
+            val iso = fmt.format(java.time.Instant.ofEpochMilli(p.atMs))
             sb.appendLine(
-                "$iso,$nodeId,${p.latencyMs?.let { "%.2f".format(java.util.Locale.US, it) } ?: ""}," +
+                "$iso,$safeNode,${p.latencyMs?.let { "%.2f".format(java.util.Locale.US, it) } ?: ""}," +
                     "${if (p.latencyMs == null) "failed" else "ok"}," +
                     "${p.downMbps?.let { "%.2f".format(java.util.Locale.US, it) } ?: ""}," +
                     "${p.upMbps?.let { "%.2f".format(java.util.Locale.US, it) } ?: ""}"
@@ -651,10 +661,11 @@ object SpeedEngine {
         val sb = StringBuilder()
         sb.appendLine("timestamp_ms,node_id,node_name,mode,download_mbps,upload_mbps,idle_ms,jitter_ms,loaded_ms,grade,score,bytes,transport")
         for (m in items) {
-            val cleanNode = m.nodeName.replace(',', ' ')
-            val cleanTransport = m.radio.transportLabel.replace(',', ' ')
+            val cleanId = sanitizeCsvCell(m.nodeId)
+            val cleanNode = sanitizeCsvCell(m.nodeName)
+            val cleanTransport = sanitizeCsvCell(m.radio.transportLabel)
             sb.appendLine(
-                "${m.timestamp},${m.nodeId},$cleanNode,${m.mode.name}," +
+                "${m.timestamp},$cleanId,$cleanNode,${m.mode.name}," +
                     "${"%.2f".format(java.util.Locale.US, m.downloadMbps)}," +
                     "${"%.2f".format(java.util.Locale.US, m.uploadMbps)}," +
                     "${m.idleMs?.let { "%.2f".format(java.util.Locale.US, it) } ?: ""}," +

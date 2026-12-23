@@ -68,7 +68,7 @@ export function info(req, res) {
       ['Експрес-тест надсилає запити до Cloudflare. Перед повним тестом NetScope автоматично перевіряє затримку до всіх зовнішніх вузлів і короткою пробою даних (до 12 МіБ) порівнює два найближчі; сам тест працює з вибраним вузлом. Ручне порівняння серверів може передавати тестові дані до трьох вузлів. Кожен залучений вузол бачить IP.','Quick tests contact Cloudflare. Before a full test NetScope automatically checks latency to all external servers and compares the two nearest with a short data probe (up to 12 MiB); the test itself uses the selected server. Manual server comparison may exchange test data with up to three. Each contacted server sees your IP.'],
       ['Для визначення мережі використовуються локальні бази. Якщо ввімкнено резервне джерело ipwho.is, воно отримує IP під час запиту. Перевірки WebRTC, DNS та внески до рейтингу запускаються окремо.','Network details use local databases. If enabled, the ipwho.is fallback receives the IP during lookup. WebRTC, DNS checks and ranking contributions are separate actions.'],
       ['Перевірка «Що бачить інтернет» у розділі портів надсилає вашу IP-адресу до Shodan InternetDB (США) лише після натискання кнопки; результат зберігається на сервері 24 години, щоб не повторювати запит. Позначки мережі (Tor, Spamhaus DROP, CDN, хостинг, назва AS) беруться з локальних копій даних IPinfo Lite, Tor Project, Spamhaus і bgp.tools, які сервер оновлює за розкладом; ваша IP-адреса цим сервісам не передається.','The “What the internet sees” check in the ports section sends your IP address to Shodan InternetDB (USA) only after you press the button; the result is kept on the server for 24 hours to avoid repeat requests. Network labels (Tor, Spamhaus DROP, CDN, hosting, AS name) come from local copies of IPinfo Lite, Tor Project, Spamhaus and bgp.tools data that the server refreshes on a schedule; your IP address is not sent to these services.'],
-      ['Списки блокування для Android-додатка NetScope (підтримка з’явиться в наступній версії додатка) завантажуватимуться раз на добу лише з netscope.org.uk, без ідентифікатора пристрою. Домени перевіряються на телефоні: сервер не бачить ваших DNS-запитів і сайтів, які ви відкриваєте. Склад списків, джерела й ліцензії — на сторінці /blocklists.','Blocklists for the NetScope Android app (support arrives in the app’s next version) will be downloaded once a day only from netscope.org.uk, without a device identifier. Domains are checked on the phone: the server never sees your DNS queries or the sites you open. Contents, sources and licences are listed at /blocklists.'],
+      ['Списки блокування для Android-додатка NetScope завантажуються раз на добу лише з netscope.org.uk, без ідентифікатора пристрою. Домени перевіряються на телефоні: сервер не бачить ваших DNS-запитів і сайтів, які ви відкриваєте. Склад списків, джерела й ліцензії — на сторінці /blocklists.','Blocklists for the NetScope Android app are downloaded once a day only from netscope.org.uk, without a device identifier. Domains are checked on the phone: the server never sees your DNS queries or the sites you open. Contents, sources and licences are listed at /blocklists.'],
       ['Щоб звернутися щодо доступу, виправлення або видалення даних, укажіть інструмент та приблизний час події у листі оператору. Не надсилайте паролів. Історію спідтесту можна очистити у вкладці «Історія».','For access, correction or deletion requests, tell the operator which tool you used and approximately when. Do not send passwords. You can clear speed tests in History.']
     ]
   });
@@ -83,16 +83,16 @@ export function info(req, res) {
 
 
 /** Shared HTML shell for server-rendered pages without client scripts (CSP-safe). */
-export function layout({ en, title, about, path, body, noindex = false }) {
+export function layout({ en, title, about, path, body, noindex = false, ld = null }) {
   const base = en ? '/en' : '';
   return `<!doctype html><html lang="${en ? 'en' : 'uk'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · NetScope</title>
 <link rel="icon" href="/favicon.ico">
 <meta name="description" content="${about}">${noindex ? '<meta name="robots" content="noindex">' : ''}<link rel="canonical" href="https://netscope.org.uk${base}/${path}">
-<link rel="alternate" hreflang="uk" href="https://netscope.org.uk/${path}"><link rel="alternate" hreflang="en" href="https://netscope.org.uk/en/${path}">
+<link rel="alternate" hreflang="uk" href="https://netscope.org.uk/${path}"><link rel="alternate" hreflang="en" href="https://netscope.org.uk/en/${path}"><link rel="alternate" hreflang="x-default" href="https://netscope.org.uk/${path}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="NetScope"><meta property="og:locale" content="${en ? 'en_US' : 'uk_UA'}">
 <meta property="og:url" content="https://netscope.org.uk${base}/${path}"><meta property="og:title" content="${title} · NetScope"><meta property="og:description" content="${about}">
 <meta property="og:image" content="https://netscope.org.uk/social.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="NetScope — IP, DNS, Speed Test, Status">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title} · NetScope"><meta name="twitter:description" content="${about}"><meta name="twitter:image" content="https://netscope.org.uk/social.png">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title} · NetScope"><meta name="twitter:description" content="${about}"><meta name="twitter:image" content="https://netscope.org.uk/social.png">${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : ''}
 <style>
 :root{color-scheme:light dark;--bg:#eff4f1;--surface:#f9fcfa;--border:#ccdcd2;--fg:#162c22;--muted:#50655a;--accent:#006d3d;--accent-deep:#d3f4df;--shadow:0 8px 28px #1639230a}
 @media(prefers-color-scheme:dark){:root{--bg:#050505;--surface:#15181c;--border:#ffffff18;--fg:#f4f7f5;--muted:#a9b3ae;--accent:#5aef97;--accent-deep:#42e8861c;--shadow:0 12px 40px #00000044}}
@@ -113,11 +113,12 @@ p{margin:0 0 .8rem;color:var(--muted)}
 a.mail{color:var(--accent);font-weight:600;text-decoration:none}
 a.mail:hover{text-decoration:underline}
 .foot{max-width:860px;margin:0 auto 32px;padding:0 20px;display:flex;gap:16px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
-.foot a{color:var(--muted);text-decoration:none}
+.foot a{display:inline-flex;align-items:center;min-height:24px;color:var(--muted);text-decoration:none}
+.skip{position:absolute;left:-9999px}.skip:focus{left:10px;top:10px;z-index:2;padding:8px 16px;border-radius:8px;background:var(--fg);color:var(--bg)}
 .foot a:hover{color:var(--accent)}
 @media(max-width:600px){main{margin:16px 12px 32px}}
 </style>
-<header><div class="bar"><a class="brand" href="${base||'/'}"><i>N</i>Net<span>Scope</span></a><nav class="links" aria-label="${en ? 'Navigation' : 'Навігація'}"><a href="${base||'/'}">${en ? 'My IP' : 'Мій IP'}</a><a href="${base}/speed">${en ? 'Speed test' : 'Спідтест'}</a><a href="${base}/outages">${en ? 'Outages' : 'Збої'}</a><a href="${en?'':'/en'}/${path}">${en ? 'UA' : 'EN'}</a></nav></div></header>
-<main>${body}</main>
+<a class="skip" href="#main">${en ? 'Skip to content' : 'Перейти до вмісту'}</a><header><div class="bar"><a class="brand" href="${base||'/'}"><i>N</i>Net<span>Scope</span></a><nav class="links" aria-label="${en ? 'Navigation' : 'Навігація'}"><a href="${base||'/'}">${en ? 'My IP' : 'Мій IP'}</a><a href="${base}/speed">${en ? 'Speed test' : 'Спідтест'}</a><a href="${base}/outages">${en ? 'Outages' : 'Збої'}</a><a href="${en?'':'/en'}/${path}" lang="${en ? 'uk' : 'en'}">${en ? 'UA' : 'EN'}</a></nav></div></header>
+<main id="main">${body}</main>
 <footer class="foot"><a href="${base}/privacy">${en ? 'Privacy' : 'Приватність'}</a><a href="${base}/terms">${en ? 'Terms of use' : 'Умови використання'}</a><a href="${base}/about">${en ? 'About us' : 'Про нас'}</a><a href="${base}/guide">${en ? 'Network guide' : 'Посібник'}</a></footer></html>`;
 }

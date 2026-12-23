@@ -3,7 +3,8 @@ name: Deploy to netcup
 # Deploys master to the netcup VPS after the NetScope CI workflow passes on it.
 # Same steps as deploy/netcup/netcup-push.ps1 -SkipData: pack the web app, upload it with
 # netcup-bootstrap.sh and run the bootstrap. The server keeps its .env, GeoIP data and the
-# previous images for rollback (bash /root/netscope-rollback.sh).
+# last three releases. A release that fails its health checks is rolled back automatically and
+# this job fails; to go back by hand run: bash /root/netscope-rollback.sh
 #
 # Needs the repository secret NETCUP_SSH_KEY: a private key whose public half is in
 # /root/.ssh/authorized_keys on the server. Without it the job stops before connecting.

@@ -6,7 +6,7 @@ import {layout} from './info.mjs';
 import {asnInfo, asnTags} from './intel/data.mjs';
 
 const ORIGIN = 'https://netscope.org.uk';
-let ripe = {checkedAt: 0, version: null, map: new Map()};
+let ripe = {checkedAt: 0, version: null, map: new Map(), modified: null};
 
 /** Ukrainian ASNs from the analytics dataset (RIPE NCC): [ "AS2601", "Org", "Так" ]. */
 export function ukrainianAsns() {
@@ -23,7 +23,7 @@ export function ukrainianAsns() {
       const n = Number(/^AS(\d{1,10})$/.exec(row?.[0] ?? '')?.[1]);
       if (Number.isSafeInteger(n) && n > 0) map.set(n, {org: String(row[1] ?? '').slice(0, 200), visible: row[2] === 'Так'});
     }
-    ripe = {checkedAt: now, version, map};
+    ripe = {checkedAt: now, version, map, modified: info.mtime};
   } catch { /* keep the previous copy */ }
   return ripe.map;
 }
@@ -46,7 +46,13 @@ export function asnModel(n) {
   const bgp = asnInfo(n);
   const ua = ukrainianAsns().get(n) ?? null;
   if (!bgp && !ua) return null;
-  return {n, name: bgp?.name || ua?.org || `AS${n}`, org: ua?.org ?? null, cls: bgp?.class ?? null, tags: asnTags(n), ua, indexable: Boolean(ua?.visible)};
+  const tags = asnTags(n);
+  return {n, name: bgp?.name || ua?.org || `AS${n}`, org: ua?.org ?? null, cls: bgp?.class ?? null, tags, ua, indexable: indexable(ua, bgp, tags)};
+}
+
+/** Index a page only when it says more than the registry row: a visible Ukrainian ASN with a known network type or tags. */
+function indexable(ua, bgp, tags) {
+  return Boolean(ua?.visible && (CLASSES[bgp?.class] || tags.length));
 }
 
 export function renderAsn(model, en) {
@@ -76,13 +82,17 @@ export function renderAsn(model, en) {
     + `<h2>${en ? 'Check your connection' : 'Перевірте своє з’єднання'}</h2><p><a class="mail" href="${base || '/'}">${en ? 'My IP and network' : 'Мій IP і мережа'}</a> · <a class="mail" href="${base}/speed">${en ? 'Speed test' : 'Тест швидкості'}</a>${ua ? ` · <a class="mail" href="${base}/stats/asn">${en ? 'Autonomous systems of Ukraine' : 'Автономні системи України'}</a>` : ''}</p>`
     + `<p><small>${en ? 'Data' : 'Дані'}: <a class="mail" href="https://bgp.tools/">bgp.tools</a>${ua ? ' · RIPE NCC' : ''}</small></p>`;
   // layout() inserts title/about into <title> and meta tags verbatim: escape upstream names here.
-  return layout({en, title: esc(title), about: esc(about), path: `asn/${n}`, body, noindex: !model.indexable});
+  const crumbs = [['NetScope', `${ORIGIN}${base || '/'}`], ...(ua ? [[en ? 'Autonomous systems of Ukraine' : 'Автономні системи України', `${ORIGIN}${base}/stats/asn`]] : []), [title, `${ORIGIN}${base}/asn/${n}`]];
+  const ld = {'@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map(([name, item], k) => ({'@type': 'ListItem', position: k + 1, name, item}))};
+  return layout({en, title: esc(title), about: esc(about), path: `asn/${n}`, body, noindex: !model.indexable, ld});
 }
 
 export function asnSitemap() {
-  const urls = [...ukrainianAsns()].filter(([, v]) => v.visible).map(([n]) => n).sort((a, b) => a - b)
-    .map((n) => `<url><loc>${ORIGIN}/asn/${n}</loc><xhtml:link rel="alternate" hreflang="uk" href="${ORIGIN}/asn/${n}"/><xhtml:link rel="alternate" hreflang="en" href="${ORIGIN}/en/asn/${n}"/></url>`
-      + `<url><loc>${ORIGIN}/en/asn/${n}</loc><xhtml:link rel="alternate" hreflang="uk" href="${ORIGIN}/asn/${n}"/><xhtml:link rel="alternate" hreflang="en" href="${ORIGIN}/en/asn/${n}"/></url>`);
+  const map = ukrainianAsns();
+  const lastmod = ripe.modified ? `<lastmod>${ripe.modified.toISOString().slice(0, 10)}</lastmod>` : '';
+  const urls = [...map].filter(([n, v]) => indexable(v, asnInfo(n), asnTags(n))).map(([n]) => n).sort((a, b) => a - b)
+    .map((n) => `<url><loc>${ORIGIN}/asn/${n}</loc>${lastmod}<xhtml:link rel="alternate" hreflang="uk" href="${ORIGIN}/asn/${n}"/><xhtml:link rel="alternate" hreflang="en" href="${ORIGIN}/en/asn/${n}"/></url>`
+      + `<url><loc>${ORIGIN}/en/asn/${n}</loc>${lastmod}<xhtml:link rel="alternate" hreflang="uk" href="${ORIGIN}/asn/${n}"/><xhtml:link rel="alternate" hreflang="en" href="${ORIGIN}/en/asn/${n}"/></url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>`;
 }
 

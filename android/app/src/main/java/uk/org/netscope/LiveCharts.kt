@@ -61,7 +61,7 @@ internal fun Gauge(state: LiveState,r: Resources,help: () -> Unit) {
     GlassCard(padding=12.dp) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(r.getString(R.string.live_score),Modifier.weight(1f),fontWeight=FontWeight.Medium)
-            TextButton(onClick=help) { Text("?") }
+            TextButton(onClick=help, modifier=Modifier.semantics { contentDescription = r.getString(R.string.live_help) + ": " + r.getString(R.string.live_score) }) { Text("?") }
         }
         Box(Modifier.size(120.dp).align(Alignment.CenterHorizontally),contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize().padding(8.dp)) {

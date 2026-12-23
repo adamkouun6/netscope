@@ -30,6 +30,7 @@ export function syncTitle(title:string){
   observer.observe(document.head,{subtree:true,childList:true,characterData:true});
   return ()=>observer.disconnect();
 }
+// Browser only: on the server there is no address, so server-rendered text must use useLocale.
 export const locale=()=>current()==='en'?'en-US':'uk-UA';
 const identity=<T,>(value:T)=>value;
 let phrases:RegExp;
@@ -57,4 +58,7 @@ export function useTranslator(){
   const initial=useContext(Context);
   const lang=useSyncExternalStore(subscribe,current,()=>initial);
   return lang==='en'?translate:identity;
+}
+export function useLocale(){
+  return useTranslator()===translate?'en-US':'uk-UA';
 }

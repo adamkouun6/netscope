@@ -3,12 +3,24 @@
 # Usage: bash netcup-bootstrap.sh /root/netscope-web.tar.gz
 set -euo pipefail
 ARCHIVE=${1:-/root/netscope-web.tar.gz}
-APP=/opt/netscope
-SERVICES="gateway web cache responses probe intel-sync analytics"
+APP=${NETSCOPE_APP:-/opt/netscope}
+LOCK=${NETSCOPE_LOCK:-/run/netscope-deploy.lock}
+LOG=${NETSCOPE_LOG:-/var/log/netscope-deploy.log}
+ROOT_HOME=${NETSCOPE_HOME:-/root}
 step(){ printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 die(){ printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 
+# Run detached: a lost SSH connection must not stop the switch halfway. This process only shows the log.
+if [ -z "${NETSCOPE_DETACHED:-}" ]; then
+  : > "$LOG"
+  NETSCOPE_DETACHED=1 setsid bash "$0" "$@" > "$LOG" 2>&1 < /dev/null &
+  child=$!
+  tail -n +1 -f --pid="$child" "$LOG" || true
+  code=0; wait "$child" || code=$?
+  exit "$code"
+fi
 [ "$(id -u)" = 0 ] || die "run as root"
+exec 9>"$LOCK"; flock -n 9 || die "another deploy is running"
 [ -f "$ARCHIVE" ] || die "archive not found: $ARCHIVE"
 . /etc/os-release
 case "$ID" in debian|ubuntu) ;; *) die "unsupported OS: $ID (need Debian/Ubuntu)";; esac
@@ -16,9 +28,11 @@ export DEBIAN_FRONTEND=noninteractive
 echo "OS: $PRETTY_NAME, RAM: $(free -m | awk '/Mem:/{print $2}') MiB"
 
 step "System packages"
-apt-get update -q
-apt-get install -yq ca-certificates curl openssl ufw unattended-upgrades
-apt-get upgrade -yq
+# Updates come from unattended-upgrades: upgrading here could restart Docker in the middle of a deploy.
+if ! dpkg -s ca-certificates curl openssl ufw unattended-upgrades >/dev/null 2>&1; then
+  apt-get update -q
+  apt-get install -yq ca-certificates curl openssl ufw unattended-upgrades
+else echo "already installed"; fi
 
 step "Swap (helps next build on 4 GB)"
 if [ -z "$(swapon --show --noheadings)" ] && [ ! -e /swapfile ]; then
@@ -51,7 +65,7 @@ ufw --force enable >/dev/null
 ufw status | head -5
 
 step "SSH hardening (key-only)"
-if [ -s /root/.ssh/authorized_keys ]; then
+if [ -s $ROOT_HOME/.ssh/authorized_keys ]; then
   printf '%s\n' 'PermitRootLogin prohibit-password' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' \
     > /etc/ssh/sshd_config.d/00-netscope.conf
   /usr/sbin/sshd -t && { systemctl reload ssh 2>/dev/null || systemctl reload sshd; }
@@ -62,6 +76,12 @@ step "Unpack code (web only)"
 rm -rf "$APP.new"; mkdir -m 700 "$APP.new"
 tar -xzf "$ARCHIVE" -C "$APP.new"
 [ ! -e "$APP.new/android" ] || die "android/ found in archive - aborting"
+date +%Y%m%d-%H%M%S > "$APP.new/.release"
+TOOL=$ROOT_HOME/netscope-release.sh
+tr -d '\r' < "$APP.new/deploy/netcup/netcup-release.sh" > "$TOOL.new"
+bash -n "$TOOL.new"; mv "$TOOL.new" "$TOOL"; chmod 700 "$TOOL"
+printf '#!/usr/bin/env bash\nexec bash %s rollback "$@"\n' "$TOOL" > "$ROOT_HOME/netscope-rollback.sh"
+chmod 700 "$ROOT_HOME/netscope-rollback.sh"
 if [ -d "$APP" ]; then
   [ -f "$APP/.env" ] && cp -p "$APP/.env" "$APP.new/.env"
   [ -d "$APP/data" ] && cp -a "$APP/data" "$APP.new/"
@@ -83,37 +103,52 @@ docker run --rm -e "SITE_ADDRESS=${SITE_ENV:-:80}" -v "$APP.new/infra/Caddyfile:
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null || die "Caddyfile is invalid - nothing changed"
 echo "Caddyfile valid"
 
-step "Keep current images for rollback"
-IMAGES=$(docker compose -p netscope config --images | grep '^netscope' | sort -u | tr '\n' ' ')
-for img in $IMAGES; do
-  if docker image inspect "$img" >/dev/null 2>&1; then docker tag "$img" "${img%%:*}:prev"; echo "$img -> ${img%%:*}:prev"; fi
-done
+# From here a failure restores what was live: image names before the switch, the whole release after it.
+PHASE=build
+HAD_RELEASE=""; if [ -f "$APP/compose.yaml" ]; then HAD_RELEASE=1; fi
+undo(){
+  code=$?; trap - EXIT; set +e; cd /
+  [ "$code" != 0 ] || exit 0
+  if [ -z "$HAD_RELEASE" ]; then echo "First install failed: nothing to restore."; exit "$code"; fi
+  if [ "$PHASE" = build ]; then
+    bash "$TOOL" restore-images && echo "DEPLOY FAILED before the switch: the site was not changed."
+  elif bash "$TOOL" restore; then
+    echo "DEPLOY FAILED: the previous release was restored and works."
+  else
+    echo "DEPLOY FAILED AND THE ROLLBACK FAILED: check the server now."
+  fi
+  exit "$code"
+}
+
+if [ -n "$HAD_RELEASE" ]; then
+  step "Keep current images for rollback"
+  bash "$TOOL" keep-images
+fi
+trap undo EXIT
 
 step "Build images (sequential, can take 5-10 min)"
 docker compose -p netscope --parallel 1 build web probe intel-sync analytics
 
+step "Copy Redis data to disk (first time only)"
+bash "$TOOL" migrate
+
 step "Switch release"
-if [ -d "$APP" ]; then
-  rm -rf "$APP.prev"; mv "$APP" "$APP.prev"
+if [ -n "$HAD_RELEASE" ]; then
+  mkdir -p "$APP-releases"; chmod 700 "$APP-releases"
+  OLD=$(cat "$APP/.release" 2>/dev/null || echo legacy)
+  cd /; rm -rf "${APP:?}-releases/$OLD"
+  touch "$APP"; mv "$APP" "$APP-releases/$OLD"
+  PHASE=switch
 fi
 mv "$APP.new" "$APP"; cd "$APP"
-docker compose -p netscope up -d --force-recreate --wait $SERVICES
+bash "$TOOL" start
 docker compose -p netscope ps
 
 step "Health checks"
-SITE=$(grep '^SITE_ADDRESS=' .env | cut -d= -f2- | tr -d '"' | cut -d, -f1 | xargs || true)
-HP=$(grep '^HTTP_PORT=' .env | cut -d= -f2- | tr -d '"' || true); HP=${HP##*:}
-case "$SITE" in
-  ""|:*) BASE="http://127.0.0.1:${HP:-8080}"; CURL=(curl -fsS --max-time 8) ;;
-  *)     BASE="https://$SITE";                CURL=(curl -fsS --max-time 8 --resolve "$SITE:443:127.0.0.1") ;;
-esac
-echo "checking $BASE"
-for _ in $(seq 1 12); do "${CURL[@]}" "$BASE/readyz" >/dev/null 2>&1 && break; sleep 5; done
-"${CURL[@]}" "$BASE/readyz"; echo
-"${CURL[@]}" "$BASE/api/features"; echo
-"${CURL[@]}" -o /dev/null -w 'analytics/status.json: %{http_code}\n' "$BASE/analytics/status.json" || true
-"${CURL[@]}" -o /dev/null -w 'blocklists page: %{http_code}\n' "$BASE/blocklists" || true
-"${CURL[@]}" -o /dev/null -w 'blocklists manifest: %{http_code} (404 until blocklist-keygen has run)\n' "$BASE/blocklists/v1/manifest.bundle.json" || true
+bash "$TOOL" health
+trap - EXIT
+bash "$TOOL" prune || true
+
 step "Intel datasets (first sync can take a few minutes)"
 for _ in $(seq 1 24); do
   docker compose -p netscope exec -T intel-sync test -f /intel/status.json 2>/dev/null && break; sleep 10
@@ -122,23 +157,6 @@ docker compose -p netscope exec -T intel-sync cat /intel/status.json 2>/dev/null
 echo
 docker image prune -f >/dev/null
 
-cat > /root/netscope-rollback.sh <<ROLLBACK
-#!/usr/bin/env bash
-# Restore the previous release: its code, .env, Caddyfile and images (tagged :prev before the last build).
-set -euo pipefail
-cd /opt
-[ -f netscope.prev/compose.yaml ] || { echo "no previous release in /opt/netscope.prev"; exit 1; }
-for img in $IMAGES; do docker image inspect "\${img%%:*}:prev" >/dev/null && docker tag "\${img%%:*}:prev" "\$img"; done
-docker compose -p netscope -f netscope/compose.yaml down
-mv netscope "netscope.bad.\$(date +%Y%m%d-%H%M%S)"
-mv netscope.prev netscope
-cd netscope
-# Start only the services that exist in the restored release (an older compose.yaml may lack newer ones such as intel-sync).
-AVAILABLE=" \$(docker compose -p netscope config --services | tr '\n' ' ')"
-START=""; for s in $SERVICES; do case "\$AVAILABLE " in *" \$s "*) START="\$START \$s";; esac; done
-docker compose -p netscope up -d --force-recreate --wait \$START
-docker compose -p netscope ps
-ROLLBACK
-chmod 700 /root/netscope-rollback.sh
-printf '\n\033[1;32mDONE.\033[0m %s\n' "$BASE"
+rm -rf "$APP.prev"  # layout used before /opt/netscope-releases
+printf '\n\033[1;32mDONE.\033[0m release %s\n' "$(cat "$APP/.release")"
 echo "Rollback to the previous release:  bash /root/netscope-rollback.sh"

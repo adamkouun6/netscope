@@ -7,6 +7,7 @@ import kotlinx.coroutines.channels.Channel
 internal class FlowMetadata(
     private val log: ConnectionLog,
     private val dns: DnsCache,
+    private val bypassApps: Set<String> = emptySet(),
     private val onDomainBlocked: ((Endpoint) -> Unit)? = null
 ) {
     private class Item {
@@ -86,7 +87,11 @@ internal class FlowMetadata(
                 }
                 val country = if (e.country == null) log.countries?.country(ip) else null
                 log.enrich(ep, e, resolvedHost, label, country)
-                if (e.base.allowed && DomainRules.matches(e.base.pkg, resolvedHost ?: e.domain, country ?: e.country)) {
+                val candidateDomain = resolvedHost ?: e.domain
+                val blockedByRules = DomainRules.matches(e.base.pkg, candidateDomain, country ?: e.country)
+                val blockedByList = !blockedByRules && candidateDomain != null && e.base.pkg !in bypassApps &&
+                    Blocklists.matcher.match(candidateDomain) != null
+                if (e.base.allowed && (blockedByRules || blockedByList)) {
                     onDomainBlocked?.invoke(ep)
                 }
                 e.metadataDone = e.domain != null || (!e.base.allowed && e.inspections >= 2)

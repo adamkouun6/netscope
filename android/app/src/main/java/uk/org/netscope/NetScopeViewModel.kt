@@ -88,6 +88,14 @@ class NetScopeViewModel(application: Application) : AndroidViewModel(application
     val clearing = mutableStateOf(false)
     private val iconCache = LruCache<String, ImageBitmap>(160)
     private var refreshJob: Job? = null
+    private var lastRefreshElapsed: Long = 0L
+    private val ruleWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "netscope-rules-io").apply { isDaemon = true }
+    }
+
+    override fun onCleared() {
+        ruleWriter.shutdown()
+    }
 
     val liveSpeeds = flow {
             var samples = List(24) { LiveSpeedSample(0, 0) }
@@ -129,11 +137,22 @@ class NetScopeViewModel(application: Application) : AndroidViewModel(application
     private fun reloadRules() {
         rulesJob?.cancel()
         rulesJob = viewModelScope.launch {
-            _savedRules.value = withContext(Dispatchers.IO) { appContext.rules() }
+            _savedRules.value = withContext(Dispatchers.IO) {
+                try { ruleWriter.submit {}.get() } catch (_: Exception) { }
+                appContext.rules()
+            }
+        }
+    }
+
+    fun refreshIfStale(minAgeMs: Long = 10_000L) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (_snapshot.value.apps.isEmpty() || now - lastRefreshElapsed >= minAgeMs) {
+            refresh()
         }
     }
 
     fun refresh() {
+        lastRefreshElapsed = android.os.SystemClock.elapsedRealtime()
         reloadRules()
         val includeSystem = prefs.settings.value.showSystemApps
         val currentPeriod = _period.value
@@ -165,7 +184,8 @@ class NetScopeViewModel(application: Application) : AndroidViewModel(application
             } catch (e: android.database.SQLException) {
                 _historySummary.value = null
                 _diskFlows.value = emptyList()
-                android.widget.Toast.makeText(appContext, "Історія недоступна", android.widget.Toast.LENGTH_LONG).show()
+                val en = prefs.settings.value.language == AppLanguage.EN
+                android.widget.Toast.makeText(appContext, if (en) "History unavailable" else "Історія недоступна", android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
             _historySummary.value = sum
@@ -207,9 +227,12 @@ class NetScopeViewModel(application: Application) : AndroidViewModel(application
 
     private fun saveBatch(changes: Map<String, Rule>) {
         rulesJob?.cancel()
-        appContext.saveRules(changes, _snapshot.value.installs)
+        val installs = _snapshot.value.installs
         _savedRules.value = (_savedRules.value + changes).filterValues { it.mask != 0 }
-        FirewallWidgetProvider.updateAll(appContext)
+        ruleWriter.execute {
+            appContext.saveRules(changes, installs)
+            FirewallWidgetProvider.updateAll(appContext)
+        }
     }
 
     fun applyBatchMask(apps: List<Program>, addBits: Int, clearBits: Int = 0, restartFirewall: () -> Unit) {
@@ -365,7 +388,8 @@ class NetScopeViewModel(application: Application) : AndroidViewModel(application
             try {
                 historyStore.clearAll()
             } catch (e: Exception) {
-                android.widget.Toast.makeText(appContext, "Не вдалося очистити історію", android.widget.Toast.LENGTH_LONG).show()
+                val en = prefs.settings.value.language == AppLanguage.EN
+                android.widget.Toast.makeText(appContext, if (en) "Could not clear history" else "Не вдалося очистити історію", android.widget.Toast.LENGTH_LONG).show()
             } finally {
                 clearing.value = false
                 refreshHistorySummary()

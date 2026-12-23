@@ -16,6 +16,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: bash tests/deploy-rollback.sh
       - run: npm run build
       - run: node tests/runtime-modes.mjs
       - run: |
@@ -24,6 +25,10 @@ jobs:
           docker compose -f compose.yaml -f compose.monitoring.yaml up -d --wait --wait-timeout 150
           curl --fail http://localhost:8080/readyz
           curl --fail --retry 8 --retry-connrefused --retry-delay 2 http://localhost:3030/api/health
+          # Community data must survive recreating Redis.
+          docker compose exec -T cache redis-cli SET ci:persist kept EX 600
+          docker compose up -d --force-recreate --no-deps --wait cache
+          test "$(docker compose exec -T cache redis-cli GET ci:persist | tr -d '\r')" = kept
           docker compose -f compose.yaml -f compose.monitoring.yaml down
         env:
           PROBE_SERVICE_TOKEN: ci-placeholder

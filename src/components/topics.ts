@@ -23,6 +23,10 @@ export const modes = [
 ] as const;
 
 export type ToolMode = typeof modes[number]['id'];
+export type ToolFeatures = { diagnostics: boolean; internetdb: boolean };
+/** Hides tools that this server cannot run. */
+export const toolAvailable = (id: string, features: ToolFeatures) =>
+  id === 'ping' ? features.diagnostics : id === 'ports' ? features.diagnostics || features.internetdb : true;
 
 export const calculators=[
   {id:'subnet',label:'Підмережі та IP',icon:Calculator},

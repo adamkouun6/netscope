@@ -12,6 +12,10 @@ test('monitoring and CI configuration parses',async()=>{
    const config=parse(await readFile(name,'utf8'),{merge:true});
    assert.ok(config);
    if(name==='compose.yaml')assert.ok(config.services.analytics.volumes.includes('analytics-backups:/backups'));
+   if(name==='compose.yaml'){
+     assert.ok(config.services.cache.volumes.includes('state-data:/data')&&'state-data' in config.volumes);
+     assert.deepEqual(config.services.cache.command.slice(0,3),['redis-server','--save','60 1']);
+   }
  }
 });
 test('offline backup restores into an empty destination and rejects corrupted data',async()=>{

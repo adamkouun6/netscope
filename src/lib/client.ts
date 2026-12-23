@@ -39,8 +39,17 @@ function localizedApiError(status: number, raw?: unknown): string {
   return 'Запит не вдалося завершити.';
 }
 
+declare global { interface Window { __nsIdentity?: Promise<Response> } }
+// One-shot handoff of the identity request that components/early-identity.tsx starts during HTML parsing.
+function earlyResponse(path: string, init?: RequestInit) {
+  if (path !== 'identity' || init?.method || typeof window === 'undefined') return undefined;
+  const pending = window.__nsIdentity;
+  window.__nsIdentity = undefined;
+  return pending;
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/${path}`, { ...init, cache: init?.cache ?? ((!init?.method||init.method==='GET')&&/^(outages|service-map|incident-map|speed-community)(\?|$)/.test(path)?'default':'no-store'), signal: init?.signal ?? AbortSignal.timeout(26_000) });
+  const response = await earlyResponse(path, init) ?? await fetch(`/api/${path}`, { ...init, cache: init?.cache ?? ((!init?.method||init.method==='GET')&&/^(outages|service-map|incident-map|speed-community)(\?|$)/.test(path)?'default':'no-store'), signal: init?.signal ?? AbortSignal.timeout(26_000) });
   let value;
   try { value = await response.json(); }
   catch(error) {

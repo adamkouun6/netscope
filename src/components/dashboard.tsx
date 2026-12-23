@@ -6,14 +6,14 @@ import './home.css';
 import './graphite.css';
 
 import {reliability} from '@/lib/performance';
-import {ukrainianCity} from '@/lib/city-label';
+import {ukrainianCity,ukrainianRegion} from '@/lib/city-label';
 import {Quality} from './quality';
 import {SpeedGuide} from './speed-guide';
 import {Guide} from './guide';
 import {useLatency} from './use-latency';
 import {useTranslator,setLanguage,restoreLanguage,syncTitle,translate} from './language';
-import {menu,modes,calculators,type Topic,type ToolMode,type CalculatorId} from './topics';
-import {metadataFor,pages,pathFor,routeKey} from '@/lib/site';
+import {menu,modes,calculators,toolAvailable,type Topic,type ToolMode,type CalculatorId} from './topics';
+import {metadataFor,pages,pathFor,routeKey,setHref} from '@/lib/site';
 import {Favorites} from './favorites';
 import dynamic from 'next/dynamic';
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -327,7 +327,7 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
   const address = identity?.scope === 'public' ? identity.ip : ipv4 || ipv6;
   const cityLabel=tr===translate?identity?.city:ukrainianCity(identity);
   const countryLabel=tr!==translate&&identity?.countryCode==='UA'?'Україна':identity?.country;
-  const locationLabel = [cityLabel, identity?.region, countryLabel].filter(Boolean).join(', ');
+  const locationLabel = [cityLabel, tr===translate?identity?.region:ukrainianRegion(identity), countryLabel].filter(Boolean).join(', ');
   const networkName = identity?.isp || identity?.organization;
   const timezoneMismatch = Boolean(identity?.timezone && device?.timezone && zoneName(identity.timezone) !== zoneName(device.timezone));
   const privacyWarnings = [
@@ -405,10 +405,10 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
     const meta=metadataFor(key);
     const languages=meta.alternates.languages;
     meta.alternates.canonical=tr===translate?languages.en:languages.uk;
-    for(const [language,url] of Object.entries(languages))document.querySelector('link[hreflang="'+language+'"]')?.setAttribute('href',url);
+    for(const [language,url] of Object.entries(languages))setHref('link[hreflang="'+language+'"]',url);
     const title=tr(pages[key][0])+' · NetScope';
 
-    document.querySelector('link[rel="canonical"]')?.setAttribute('href',meta.alternates.canonical);
+    setHref('link[rel="canonical"]',meta.alternates.canonical);
     document.querySelector('meta[property="og:url"]')?.setAttribute('content',meta.alternates.canonical);
     document.querySelector('meta[property="og:locale"]')?.setAttribute('content',tr===translate?'en_US':'uk_UA');
     for(const field of ['title','description'] as const){
@@ -460,7 +460,7 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
           {links.filter(l=>l.path.startsWith('analytics/')).slice(4).map(l=>entry(l))}
         </details>
         <details className="more-menu"><summary>{tr('Для фахівців')}</summary>
-          {links.filter(l=>l.path.startsWith('tools/')&&l.path!=='tools/privacy'||l.path.startsWith('calc/')).map(l=>entry(l))}
+          {links.filter(l=>l.path.startsWith('tools/')&&l.path!=='tools/privacy'&&toolAvailable(l.path.slice(6),features)||l.path.startsWith('calc/')).map(l=>entry(l))}
         </details>
         {links.filter(l=>['servers','admin','partner'].includes(l.path)&&visible(l.path)).map(l=>entry(l))}
 
@@ -486,7 +486,7 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
           <ChevronRight size={16}/>{tr(current?.label)}
         </button>
         </>}
-        {!docked&&<TopNavigation current={activePath} follow={follow}/>}
+        {!docked&&<TopNavigation current={activePath} features={features} follow={follow}/>}
         <div className="header-actions">
         <button className="button language-switch" type="button" lang={tr===translate?'uk':'en'}
           title={tr===translate?'Українська':'English'} aria-label={tr===translate?'UA · Перейти на українську':'EN · Switch to English'}
@@ -567,7 +567,8 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
             </div>
             <h2 className="label">{tr('Ваша IP-адреса')}</h2>
               <div className="row">
-                <div className={'ip'+(loading?' skeleton':address&&address.length>15&&!ipHidden?' long':'')}>{ipHidden && (address || identity?.ip) ? '•••.•••.•••.•••' : (address||identity?.ip||'—')}</div>
+                {/* early-identity.tsx may paint the IP here before hydration */}
+                <div suppressHydrationWarning className={'ip'+(loading?' skeleton':address&&address.length>15&&!ipHidden?' long':'')}>{ipHidden && (address || identity?.ip) ? '•••.•••.•••.•••' : (address||identity?.ip||'—')}</div>
                 <button type="button" className="round copy" disabled={!address} aria-label={tr(copyLabel)} title={tr(copyLabel)} onClick={()=>address&&void copy(address,'IP скопійовано')}>
                   {clipStatus==='IP скопійовано'?<Check/>:<Copy/>}
                 </button>
