@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import maxmind, { type AsnResponse, type CityResponse, type Reader, type Response as MmdbResponse } from 'maxmind';
 import type { Identity, IpProfile } from '@/lib/contracts';
 import { cached, canonicalIp, clientIp, extractRequestHeaders, nodeName, observed, publicIp, saveCache, upstream } from './base';
-import { evaluatePrivacy, isTorExitNode } from './security';
+import { evaluatePrivacy, isTorExitNode, vpnNetwork } from './security';
 import { asnInfo, asnTags, dropFor, ipinfoPath, torExit } from '../../../services/intel/data.mjs';
 import type { IpIntel } from '@/lib/contracts';
 
@@ -184,7 +184,7 @@ export async function lookupIpProfile(ip: string | null, detectedVia: 'direct' |
 
   const privacy = evaluatePrivacy({
     isTor: torFlag || Boolean(classification?.is_tor_exit_node),
-    mmdbVpn: classification?.is_anonymous_vpn || tags.includes('vpn'),
+    mmdbVpn: classification?.is_anonymous_vpn || vpnNetwork(tags),
     mmdbProxy: Boolean(classification?.is_public_proxy || classification?.is_residential_proxy),
     mmdbHosting: classification?.is_hosting_provider || tags.includes('vpsh') || tags.includes('cdn'),
     organization,

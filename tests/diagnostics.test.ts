@@ -4,7 +4,7 @@ import { GET, POST } from '../src/app/api/[tool]/route';
 import { median } from '../src/lib/contracts';
 import { canonicalIp, domainName, publicIp, resolvePublicHost } from '../src/lib/server/base';
 import { decodeUtilityOutput, pingSamples, traceHops } from '../src/lib/server/network';
-import { evaluatePrivacy } from '../src/lib/server/security';
+import { evaluatePrivacy, vpnNetwork } from '../src/lib/server/security';
 import { allowTransfer, issueSpeedToken, speedBytes } from '../src/lib/server/speed';
 import { calculateIpv4Subnet } from '../src/lib/subnet';
 
@@ -136,4 +136,13 @@ test('speed downloads enforce signed, client-bound tokens with bounded multi-str
     assert.equal((await response.arrayBuffer()).byteLength, speedBytes);
   }
   assert.equal((await download(token)).status, 429);
+});
+
+test('a CDN network tagged vpn does not mark each of its addresses as a VPN', () => {
+  assert.equal(vpnNetwork(['cdn', 'vpsh', 'vpn', 'anycast']), false);
+  assert.equal(vpnNetwork(['vpsh', 'vpn']), true);
+  assert.equal(vpnNetwork(['cdn']), false);
+  const google = evaluatePrivacy({ isTor: false, mmdbVpn: vpnNetwork(['cdn', 'vpn']), mmdbHosting: true, organization: 'Google LLC', ptr: 'dns.google' });
+  assert.equal(google.isVpn, false);
+  assert.equal(google.riskLevel, 'medium');
 });

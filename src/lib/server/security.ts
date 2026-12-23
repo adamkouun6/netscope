@@ -50,6 +50,14 @@ export async function isTorExitNode(ip: string): Promise<boolean> {
   }
 }
 
+/**
+ * bgp.tools tags describe a whole network. Large CDN networks (Google, Cloudflare) also run
+ * a VPN product, so their "vpn" tag says nothing about a particular address.
+ */
+export function vpnNetwork(tags: readonly string[]) {
+  return tags.includes('vpn') && !tags.includes('cdn');
+}
+
 export function evaluatePrivacy(input: {
   isTor: boolean;
   mmdbVpn?: boolean;

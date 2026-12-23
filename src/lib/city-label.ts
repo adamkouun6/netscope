@@ -19,6 +19,26 @@ const letters:Record<string,string>={
   y:'и',i:'і',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',r:'р',s:'с',t:'т',u:'у',f:'ф',
 };
 
+const regions:Record<string,string>={
+  cherkasy:'Черкаська',chernihiv:'Чернігівська',chernivtsi:'Чернівецька',dnipropetrovsk:'Дніпропетровська',
+  dnipro:'Дніпропетровська',donetsk:'Донецька','ivano frankivsk':'Івано-Франківська',kharkiv:'Харківська',
+  kherson:'Херсонська',khmelnytskyi:'Хмельницька',khmelnytskyy:'Хмельницька',kirovohrad:'Кіровоградська',
+  kyiv:'Київська',luhansk:'Луганська',lviv:'Львівська',mykolaiv:'Миколаївська',mykolayiv:'Миколаївська',
+  odesa:'Одеська',odessa:'Одеська',poltava:'Полтавська',rivne:'Рівненська',sumy:'Сумська',ternopil:'Тернопільська',
+  vinnytsia:'Вінницька',vinnytsya:'Вінницька',volyn:'Волинська',zakarpattia:'Закарпатська',zakarpattya:'Закарпатська',
+  transcarpathia:'Закарпатська',zaporizhzhia:'Запорізька',zaporizhzhya:'Запорізька',zhytomyr:'Житомирська',
+};
+
+/** Ukrainian region name for the geo databases' Latin spelling; unknown names stay as they are. */
+export function ukrainianRegion(profile:Identity|null){
+  const region=profile?.region?.trim();
+  if(!region||profile?.countryCode!=='UA')return region;
+  const key=region.toLowerCase().replace(/['’]/g,'').replace(/-/g,' ').replace(/ (oblast|region)$/,'');
+  if(/^(kyiv|kiev) city$/.test(key))return 'м. Київ';
+  if(key==='crimea'||key.endsWith('republic of crimea'))return 'АР Крим';
+  return Object.hasOwn(regions,key)?regions[key]+' область':region;
+}
+
 export function ukrainianCity(profile:Identity|null){
   const city=profile?.city?.trim();
   if(!city)return city;

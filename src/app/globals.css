@@ -722,6 +722,7 @@ body:has(.side-nav.docked){--dock-width:clamp(285px,26vw,345px);padding-left:var
 
 /* Speed test */
 .speed-hero.meter{--sky:#1667df;--down:#008871;--up:#7545ce;--base:#f5f9ff;--tone:var(--sky);position:relative;text-align:center;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--tone) 9%,transparent),transparent 66%),var(--base);border:1px solid var(--border);border-radius:24px;container-type:inline-size;padding:24px 0 0;overflow:hidden}
+.speed-hero.meter>.muted{padding-inline:16px}
 [data-theme=black] .meter{--sky:#65caff;--down:#31e6c3;--up:#b39aff;--base:#090f1e}
 .meter[data-phase="3"]{--tone:var(--down)}
 .meter[data-phase="4"]{--tone:var(--up)}

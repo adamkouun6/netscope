@@ -6,13 +6,13 @@ import './home.css';
 import './graphite.css';
 
 import {reliability} from '@/lib/performance';
-import {ukrainianCity} from '@/lib/city-label';
+import {ukrainianCity,ukrainianRegion} from '@/lib/city-label';
 import {Quality} from './quality';
 import {SpeedGuide} from './speed-guide';
 import {Guide} from './guide';
 import {useLatency} from './use-latency';
 import {useTranslator,setLanguage,restoreLanguage,syncTitle,translate} from './language';
-import {menu,modes,calculators,type Topic,type ToolMode,type CalculatorId} from './topics';
+import {menu,modes,calculators,toolAvailable,type Topic,type ToolMode,type CalculatorId} from './topics';
 import {metadataFor,pages,pathFor,routeKey,setHref} from '@/lib/site';
 import {Favorites} from './favorites';
 import dynamic from 'next/dynamic';
@@ -327,7 +327,7 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
   const address = identity?.scope === 'public' ? identity.ip : ipv4 || ipv6;
   const cityLabel=tr===translate?identity?.city:ukrainianCity(identity);
   const countryLabel=tr!==translate&&identity?.countryCode==='UA'?'Україна':identity?.country;
-  const locationLabel = [cityLabel, identity?.region, countryLabel].filter(Boolean).join(', ');
+  const locationLabel = [cityLabel, tr===translate?identity?.region:ukrainianRegion(identity), countryLabel].filter(Boolean).join(', ');
   const networkName = identity?.isp || identity?.organization;
   const timezoneMismatch = Boolean(identity?.timezone && device?.timezone && zoneName(identity.timezone) !== zoneName(device.timezone));
   const privacyWarnings = [
@@ -460,7 +460,7 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
           {links.filter(l=>l.path.startsWith('analytics/')).slice(4).map(l=>entry(l))}
         </details>
         <details className="more-menu"><summary>{tr('Для фахівців')}</summary>
-          {links.filter(l=>l.path.startsWith('tools/')&&l.path!=='tools/privacy'||l.path.startsWith('calc/')).map(l=>entry(l))}
+          {links.filter(l=>l.path.startsWith('tools/')&&l.path!=='tools/privacy'&&toolAvailable(l.path.slice(6),features)||l.path.startsWith('calc/')).map(l=>entry(l))}
         </details>
         {links.filter(l=>['servers','admin','partner'].includes(l.path)&&visible(l.path)).map(l=>entry(l))}
 
@@ -486,7 +486,7 @@ export function Dashboard({initial='overview', initialSpeedData=null}:{initial?:
           <ChevronRight size={16}/>{tr(current?.label)}
         </button>
         </>}
-        {!docked&&<TopNavigation current={activePath} follow={follow}/>}
+        {!docked&&<TopNavigation current={activePath} features={features} follow={follow}/>}
         <div className="header-actions">
         <button className="button language-switch" type="button" lang={tr===translate?'uk':'en'}
           title={tr===translate?'Українська':'English'} aria-label={tr===translate?'UA · Перейти на українську':'EN · Switch to English'}

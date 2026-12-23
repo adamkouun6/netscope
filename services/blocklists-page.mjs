@@ -39,8 +39,8 @@ export function renderBlocklists(manifest, en) {
   let body = `<h1>${title}</h1><p>${about}</p>`
     + `<h2>${t('Як це працює', 'How it works')}</h2>`
     + `<p>${t(
-      'Ці списки призначені для Android-додатка NetScope (підтримка з’явиться в наступній версії). Додаток раз на добу завантажуватиме їх лише з netscope.org.uk і перевірятиме підпис. Домени перевіряються на телефоні: сервер не бачить, які сайти ви відкриваєте. Кожен запис блокує домен і всі його піддомени.',
-      'These lists are made for the NetScope Android app (support arrives in its next version). Once a day the app will download them only from netscope.org.uk and check their signature. Domains are checked on the phone: the server never sees which sites you open. Each entry blocks the domain and all its subdomains.')}</p>`;
+      'Ці списки призначені для Android-додатка NetScope. Додаток раз на добу завантажує їх лише з netscope.org.uk і перевіряє підпис. Домени перевіряються на телефоні: сервер не бачить, які сайти ви відкриваєте. Кожен запис блокує домен і всі його піддомени.',
+      'These lists are made for the NetScope Android app. Once a day the app downloads them only from netscope.org.uk and checks their signature. Domains are checked on the phone: the server never sees which sites you open. Each entry blocks the domain and all its subdomains.')}</p>`;
   if (!manifest?.categories?.length) {
     body += `<p>${t('Списки ще готуються. Зазирніть пізніше.', 'The lists are being prepared. Please check back later.')}</p>`;
     return layout({en, title, about, path: 'blocklists', body, noindex: true});

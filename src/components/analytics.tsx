@@ -1,5 +1,5 @@
 'use client';
-import {useTranslator,locale,translate} from './language';
+import {useTranslator,useLocale,locale,translate} from './language';
 import {localized} from '@/lib/site';
 import {useEffect,useState} from 'react';
 import {ArrowUpRight,ArrowUpDown,ChevronRight,ChevronLeft,Search} from 'lucide-react';
@@ -24,7 +24,10 @@ const tables:Record<string,{cols:string[];note:string;url:string;source:string}>
   top_level_domain:{cols:['Зона','Сайтів, %'],note:'Використання доменних зон серед сайтів у вибірці W3Techs.' ,url:w3+'top_level_domain',source:'W3Techs · 12.12.2026'},
 };
 const pageSize=20;
-const num=(v:number)=>v.toLocaleString(locale(),{maximumFractionDigits:2});
+function useNumber(){
+  const lang=useLocale();
+  return (v:number)=>v.toLocaleString(lang,{maximumFractionDigits:2});
+}
 function useFile<T>(key:string, initial?: T | null){
   const tr=useTranslator();
   const [data,set]=useState<{key:string;value:T}|undefined>(() => initial ? { key, value: initial } : undefined);
@@ -45,6 +48,7 @@ function useFile<T>(key:string, initial?: T | null){
 
 function Table({cols,rows,order,onSort,descending,caption}:{cols:string[];rows:(string|number)[][];order?:number;onSort?:(i:number)=>void;descending?:boolean;caption?:string}) {
   const tr=useTranslator();
+  const num=useNumber();
   const [query,search]=useState('');
   const [page,go]=useState(0);
   const found=rows.filter(r=>matchText(r.map(tr).join(' '),query));
@@ -73,6 +77,7 @@ function Table({cols,rows,order,onSort,descending,caption}:{cols:string[];rows:(
 }
 function Reference({topic}:{topic:Topic}){
   const tr=useTranslator();
+  const num=useNumber();
   const [market,mode]=useState(false);
   const key=market?'top_level_domain':topic;
   const {data,loading}=useFile<(string|number)[][]>(key);
@@ -102,6 +107,7 @@ function Reference({topic}:{topic:Topic}){
 
 function SpeedRanking({global, initialSpeedData}:{global:boolean; initialSpeedData?: Dataset | null}){
   const tr=useTranslator();
+  const num=useNumber();
   const {data,loading}=useFile<Dataset>('speed', initialSpeedData);
   const [mode,choose]=useState<Mode>('fixed');
   const [city,cities]=useState(false);

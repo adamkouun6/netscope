@@ -23,7 +23,7 @@ export function Providers({places}:{places:Place[]}){
  </select>
  <div className="segment">{(['mobile','fixed'] as const).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>change(m)}>{tr(m==='mobile'?'Мобільний':'Фіксований')}</button>)}</div>
  </div>
- <p className="muted">{tr("Середні за 12 місяців ·")} {tr(date(-11))} – {tr(date(0))}{tr(". Міста й області показано окремо за назвами SpeedGeo.")}</p>
+ <p className="muted">{tr("Середні за 12 місяців ·")} {tr(date(-11))} – {tr(date(0)).replace(/\.$/,'')}{tr(". Міста й області показано окремо за назвами SpeedGeo.")}</p>
  {rows.length?<><div className="table-wrap"><table><thead><tr><th>№</th><th>{tr("Провайдер")}</th>{([1,2,3] as const).map(i=><th key={i}><button aria-pressed={i===sort} onClick={()=>by(i)}>{tr(['','↓ Мбіт/с','↑ Мбіт/с','Пінг, мс'][i])} {tr(i===sort?(i===3?'↑':'↓'):'↕')}</button></th>)}</tr></thead>
  <tbody>{rows.map((r,i)=><tr key={r[0]}><td>{tr(i+1)}</td><td>{tr(r[0])}</td>{r.slice(1).map((v,j)=><td key={j}>{fmt(Number(v))}</td>)}</tr>)}</tbody></table></div>
  <div className="bench">{rows.map(r=><div key={r[0]}><b>{tr(r[0])}</b><span>{fmt(r[sort])} {tr(sort===3?'мс':'Мбіт/с')}</span><i style={{width:100*r[sort]/max+'%'}}/></div>)}</div></>:<p>{tr("Для цієї території немає результатів у вибраному типі мережі.")} <button className="button" onClick={()=>pick('')}>{tr("Вся Україна")}</button></p>}
