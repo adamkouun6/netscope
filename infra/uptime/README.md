@@ -10,7 +10,8 @@ Cloudflare Worker кожні 2 хвилини перевіряє сайт поз
 ## Встановлення
 
 1. У Telegram відкрийте [@BotFather](https://t.me/BotFather), надішліть `/newbot` і скопіюйте токен.
-2. Запустіть `node infra/uptime/setup.mjs` і дотримуйтеся підказок.
+2. Якщо в акаунті Cloudflare ще не було Workers, один раз відкрийте розділ Workers & Pages на dash.cloudflare.com: без цього розклад не створюється (помилка 10063).
+3. Запустіть `node infra/uptime/setup.mjs` і дотримуйтеся підказок.
 
 Токен зберігається лише як секрет Worker. Якщо він потрапив до сторонніх, скасуйте його в @BotFather (`/revoke`) і запустіть налаштування ще раз.
 
