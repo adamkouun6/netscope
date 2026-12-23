@@ -105,8 +105,10 @@ internal class OwnerCache {
 
 /**
  * Whether app rules let a packet out. [owner] is null when Android could not name the sending app:
- * it may be a blocked one, so such a packet passes only while nothing is blocked.
+ * it may be a blocked one, so such a packet passes only while nothing is blocked. The exception is
+ * [privateDns], the system's own encrypted DNS: without it no app could resolve names.
  */
-internal fun ownerPasses(owner: String?, blocked: Set<String>, monitored: Set<String>, wholeDevice: Boolean): Boolean =
-    if (owner == null) blocked.isEmpty()
+internal fun ownerPasses(owner: String?, blocked: Set<String>, monitored: Set<String>, wholeDevice: Boolean,
+    privateDns: Boolean = false): Boolean =
+    if (owner == null) blocked.isEmpty() || privateDns
     else owner !in blocked && (wholeDevice || owner in monitored)

@@ -531,6 +531,21 @@ class Firewall : VpnService() {
                         val input = FileInputStream(fd.fileDescriptor)
                         val soleOwner = if (whole) null else routed.keys.singleOrNull()
                         val owners = OwnerCache()
+                        var privateDnsUntil = 0L
+                        var privateDnsOn = false
+                        // DNS over TLS while the user has set a Private DNS server by name in Android.
+                        val isPrivateDns: (Endpoint) -> Boolean = { ep ->
+                            if (ep.protocol != 6 || ep.remote.port != 853) false else {
+                                val at = SystemClock.elapsedRealtime()
+                                if (at >= privateDnsUntil) {
+                                    privateDnsOn = runCatching {
+                                        cm.getLinkProperties(cm.activeNetwork)?.privateDnsServerName != null
+                                    }.getOrDefault(false)
+                                    privateDnsUntil = at + 5_000
+                                }
+                                privateDnsOn
+                            }
+                        }
                         val lookup: (Endpoint) -> String? = { ep ->
                             runCatching {
                                 val uid = cm.getConnectionOwnerUid(ep.protocol, ep.local, ep.remote)
@@ -553,7 +568,8 @@ class Firewall : VpnService() {
                                 val owner = soleOwner ?: owners.resolve(ep, syn, SystemClock.elapsedRealtime(), lookup)
                                 val pkg = owner ?: "Невідомо"
                                 val blockedApp = pkg in targets
-                                var allowed = handle != 0L && ownerPasses(owner, targets.keys, monitored.keys, whole)
+                                var allowed = handle != 0L && ownerPasses(owner, targets.keys, monitored.keys, whole,
+                                    privateDns = owner == null && isPrivateDns(ep))
                                 var preDomain: String? = null
                                 var preSource: String? = null
 

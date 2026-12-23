@@ -21,6 +21,13 @@ class OwnerRulesTest {
         assertTrue(ownerPasses(null, emptySet(), emptySet(), wholeDevice = true))
     }
 
+    @Test fun systemPrivateDnsPassesButNeverForABlockedApp() {
+        for (whole in listOf(false, true)) {
+            assertTrue(ownerPasses(null, blocked, monitored, whole, privateDns = true))
+            assertFalse(ownerPasses("app.blocked", blocked, monitored, whole, privateDns = true))
+        }
+    }
+
     @Test fun knownAppsFollowTheirRules() {
         for (whole in listOf(false, true)) {
             assertFalse(ownerPasses("app.blocked", blocked, monitored, whole))
