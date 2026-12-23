@@ -550,11 +550,10 @@ class Firewall : VpnService() {
                                 val ep = parser.read(view, n) ?: continue
                                 val now = System.currentTimeMillis()
                                 val syn = isNewTcp(buffer, n, ep)
-                                val pkg = soleOwner ?: owners.resolve(ep, syn, SystemClock.elapsedRealtime(), lookup)
-                                    ?: "Невідомо"
+                                val owner = soleOwner ?: owners.resolve(ep, syn, SystemClock.elapsedRealtime(), lookup)
+                                val pkg = owner ?: "Невідомо"
                                 val blockedApp = pkg in targets
-                                var allowed = handle != 0L && !blockedApp &&
-                                    (whole || pkg in monitored || (targets.isEmpty() && pkg == "Невідомо"))
+                                var allowed = handle != 0L && ownerPasses(owner, targets.keys, monitored.keys, whole)
                                 var preDomain: String? = null
                                 var preSource: String? = null
 

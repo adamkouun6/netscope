@@ -93,7 +93,8 @@ internal class OwnerCache {
         val prev = entries[ep]
         if (prev != null && now < prev.deadline && (!syn || now - prev.synAt in 0..5000)) return prev.name
         PacketStats.ownerMiss.incrementAndGet()
-        val name = lookup(ep)
+        // An open TCP connection cannot change its app, but its socket may already be closing.
+        val name = lookup(ep) ?: prev?.name?.takeIf { ep.protocol == 6 && !syn }
         if (name == null) PacketStats.unassigned.incrementAndGet()
         entries[ep] = Owner(name, now + if (name == null) 250 else 30_000, if (syn) now else -6000)
         if (entries.size > 1024) entries.remove(entries.keys.first())
@@ -101,3 +102,11 @@ internal class OwnerCache {
     }
     fun close(ep: Endpoint) { entries.remove(ep) }
 }
+
+/**
+ * Whether app rules let a packet out. [owner] is null when Android could not name the sending app:
+ * it may be a blocked one, so such a packet passes only while nothing is blocked.
+ */
+internal fun ownerPasses(owner: String?, blocked: Set<String>, monitored: Set<String>, wholeDevice: Boolean): Boolean =
+    if (owner == null) blocked.isEmpty()
+    else owner !in blocked && (wholeDevice || owner in monitored)
