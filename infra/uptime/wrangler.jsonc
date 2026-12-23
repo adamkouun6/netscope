@@ -1,0 +1,16 @@
+{
+  // External monitor of netscope.org.uk with Telegram alerts. Setup: README.md
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "netscope-uptime",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-23",
+  // Only cron starts it: no public address.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Every two minutes, plus a weekly "the monitor is alive" message.
+  "triggers": { "crons": ["*/2 * * * *", "0 7 * * MON"] },
+  // Wrangler creates the namespace on the first deploy.
+  "kv_namespaces": [{ "binding": "STATE" }],
+  "secrets": { "required": ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] },
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}
