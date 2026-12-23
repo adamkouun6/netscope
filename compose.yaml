@@ -144,7 +144,11 @@ services:
   cache:
     image: redis:7.4-alpine
     restart: unless-stopped
-    command: [redis-server, --save, '', --appendonly, 'no', --maxmemory, "${REDIS_STATE_MEMORY:-192mb}", --maxmemory-policy, volatile-lru]
+    # Reports and speed samples survive restarts: saved every minute and on shutdown.
+    # A full disk must not stop the site, so writes go on when a save fails.
+    command: [redis-server, --save, '60 1', --stop-writes-on-bgsave-error, 'no', --appendonly, 'no', --maxmemory, "${REDIS_STATE_MEMORY:-192mb}", --maxmemory-policy, volatile-lru]
+    volumes:
+      - state-data:/data
     healthcheck:
       test: [CMD, redis-cli, ping]
       interval: 10s
@@ -241,6 +245,8 @@ networks:
     internal: true
 
 volumes:
+  # Redis "cache": outage reports (24 h) and speed samples (30 days).
+  state-data:
   intel-data:
   blocklists:
   # Signing key for the app's blocklists. Never delete: installed apps trust this key.
